@@ -114,7 +114,7 @@ class Store:
     def scope(self, call: Call) -> set[str]:
         ids = self.access.get((call.role, call.caller_id))
         if ids is None:
-            raise ToolError("forbidden", "This identity cannot use the tools.")
+            raise ToolError("unknown_identity", "This identity cannot use the tools.")
         return ids
 
     def receipt(self, tool, call, key):
@@ -124,9 +124,7 @@ class Store:
         if event is None:
             return None
         if event["tool"] != tool or event["args"] != call.args:
-            raise ToolError(
-                "invalid_request", "Use a fresh Idempotency-Key for a different action."
-            )
+            raise ToolError("key_conflict", "Use a fresh Idempotency-Key for a different action.")
         return event["result"]
 
     def _apply(self, event):

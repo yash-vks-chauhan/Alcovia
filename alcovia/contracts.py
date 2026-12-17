@@ -15,11 +15,43 @@ Day = Annotated[
     str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$", json_schema_extra={"format": "date"})
 ]
 
+# Only these internal decisions and their public outcomes can reach a developer callback.
+OUTCOMES = {
+    "read": "ok",
+    "faq_matched": "ok",
+    "rescheduled": "ok",
+    "task_created": "ok",
+    "feedback_recorded": "ok",
+    "receipt_replayed": "ok",
+    "outside_scope": "forbidden",
+    "unknown_identity": "forbidden",
+    "paused_enrolment": "forbidden",
+    "unknown_tool": "not_found",
+    "roadmap_missing": "not_found",
+    "faq_no_answer": "not_found",
+    "missing_args": "needs_clarification",
+    "missing_offset": "needs_clarification",
+    "faq_ambiguous": "needs_clarification",
+    "invalid_envelope": "invalid_request",
+    "invalid_args": "invalid_request",
+    "invalid_date_range": "invalid_request",
+    "invalid_datetime": "invalid_request",
+    "not_upcoming": "invalid_request",
+    "unchanged_time": "invalid_request",
+    "notice_period": "invalid_request",
+    "monthly_limit": "invalid_request",
+    "blocked_dates": "invalid_request",
+    "slot_conflict": "invalid_request",
+    "key_conflict": "invalid_request",
+    "storage_unavailable": "invalid_request",
+}
+
 
 class ToolError(Exception):
-    def __init__(self, code: str, message: str):
+    def __init__(self, reason: str, message: str):
         super().__init__(message)
-        self.code = code
+        self.reason = reason
+        self.code = OUTCOMES[reason]
 
 
 class StrictModel(BaseModel):

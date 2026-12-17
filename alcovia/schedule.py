@@ -44,39 +44,39 @@ def requested_time(value, zone):
     # Permit a missing offset here only to distinguish ambiguity from a bad date.
     if not re.fullmatch(f"{LOCAL_DATETIME}(?:{UTC_OFFSET})?", value):
         raise ToolError(
-            "invalid_request", "Use YYYY-MM-DDTHH:MM:SS with Z or an offset such as +05:30."
+            "invalid_datetime", "Use YYYY-MM-DDTHH:MM:SS with Z or an offset such as +05:30."
         )
     try:
         result = datetime.fromisoformat(value.upper())
         if result.tzinfo is None:
-            raise ToolError("needs_clarification", "Ask for a timezone or UTC offset.")
+            raise ToolError("missing_offset", "Ask for a timezone or UTC offset.")
         return result.astimezone(zone)
     except (ValueError, OverflowError):
-        raise ToolError("invalid_request", "Check the requested date and time.") from None
+        raise ToolError("invalid_datetime", "Check the requested date and time.") from None
 
 
 def check_move(db: Store, row: dict, args: Move) -> datetime:
     sid = row["student_id"]
     if db.students[sid]["status"] != "active":
-        raise ToolError("forbidden", "A paused enrolment cannot move sessions.")
+        raise ToolError("paused_enrolment", "A paused enrolment cannot move sessions.")
     if not matches(row, "upcoming", db.now):
-        raise ToolError("invalid_request", "Only upcoming scheduled sessions can move.")
+        raise ToolError("not_upcoming", "Only upcoming scheduled sessions can move.")
     new = requested_time(args.new_datetime, db.zone)
     if new == start(row):
-        raise ToolError("invalid_request", "This is already the scheduled time.")
+        raise ToolError("unchanged_time", "This is already the scheduled time.")
     if min(new, start(row)) < db.now + NOTICE:
-        raise ToolError("invalid_request", "Both times must be at least 12 hours from now.")
+        raise ToolError("notice_period", "Both times must be at least 12 hours from now.")
     if db.moves[sid, db.now.strftime("%Y-%m")] >= MONTHLY_LIMIT:
-        raise ToolError("invalid_request", "Monthly limit of three moves reached.")
+        raise ToolError("monthly_limit", "Monthly limit of three moves reached.")
 
     try:
         end = new + duration(row)
     except OverflowError:
-        raise ToolError("invalid_request", "Choose an earlier date.") from None
+        raise ToolError("invalid_datetime", "Choose an earlier date.") from None
     for instant in (new, end - timedelta(microseconds=1)):
         day = (instant.month, instant.day)
         if day >= BREAK_START or day <= BREAK_END:
-            raise ToolError("invalid_request", "No sessions during 30 December to 3 January IST.")
+            raise ToolError("blocked_dates", "No sessions during 30 December to 3 January IST.")
 
     for other in db.sessions.values():
         if other["session_id"] == args.session_id or other["status"] != "scheduled":
@@ -85,7 +85,5 @@ def check_move(db: Store, row: dict, args: Move) -> datetime:
             continue
         # Half-open intervals allow one session to begin as another ends.
         if new < start(other) + duration(other) and start(other) < end:
-            raise ToolError(
-                "invalid_request", "That time is unavailable. Ask for a different slot."
-            )
+            raise ToolError("slot_conflict", "That time is unavailable. Ask for a different slot.")
     return new

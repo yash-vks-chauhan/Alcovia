@@ -117,9 +117,9 @@ def search(rows, query, role):
         requested = topics(text)
         matches = [row for question, row in current.items() if requested & topics(question)]
         if len(matches) > 1:
-            raise ToolError("needs_clarification", "Ask which programme question to answer first.")
+            raise ToolError("faq_ambiguous", "Ask which programme question to answer first.")
     if not matches:
-        raise ToolError("not_found", "No published answer is available. Do not guess.")
+        raise ToolError("faq_no_answer", "No published answer is available. Do not guess.")
     return [
         {
             "faq_id": row["faq_id"],

@@ -54,7 +54,7 @@ def get_roadmap(db, call, args, scope):
     """
     plan = db.roadmaps.get(args.student_id)
     if plan is None:
-        raise ToolError("not_found", "No roadmap is recorded for this student.")
+        raise ToolError("roadmap_missing", "No roadmap is recorded for this student.")
     # Project the published fields at every level, even if the upstream export grows.
     goals = []
     for goal in plan["goals"]:
@@ -95,10 +95,10 @@ def get_progress(db, call, args, scope):
         last = date.fromisoformat(args.end) if args.end is not MISSING else date.max
     except ValueError:
         raise ToolError(
-            "invalid_request", "Use real calendar dates in YYYY-MM-DD format."
+            "invalid_date_range", "Use real calendar dates in YYYY-MM-DD format."
         ) from None
     if first > last:
-        raise ToolError("invalid_request", "The start date must not follow the end date.")
+        raise ToolError("invalid_date_range", "The start date must not follow the end date.")
     entries = [
         e
         for e in db.progress.get(args.student_id, [])
@@ -152,14 +152,14 @@ def log_feedback(db, call, args, scope):
 
 
 TOOLS = {
-    "list_students": (Lookup, list_students),
-    "get_roadmap": (Student, get_roadmap),
-    "list_sessions": (Sessions, list_sessions),
-    "get_progress": (Progress, get_progress),
-    "search_faqs": (Search, search_faqs),
-    "reschedule_session": (Move, reschedule_session),
-    "escalate_to_coach": (Escalation, escalate_to_coach),
-    "log_feedback": (Feedback, log_feedback),
+    "list_students": (Lookup, list_students, "read"),
+    "get_roadmap": (Student, get_roadmap, "read"),
+    "list_sessions": (Sessions, list_sessions, "read"),
+    "get_progress": (Progress, get_progress, "read"),
+    "search_faqs": (Search, search_faqs, "faq_matched"),
+    "reschedule_session": (Move, reschedule_session, "rescheduled"),
+    "escalate_to_coach": (Escalation, escalate_to_coach, "task_created"),
+    "log_feedback": (Feedback, log_feedback, "feedback_recorded"),
 }
 
 
@@ -184,7 +184,7 @@ def catalogue(db: Store):
         "reschedule_session": f"{clock} {policy}",
     }
     specs = []
-    for name, (model, handler) in TOOLS.items():
+    for name, (model, handler, _) in TOOLS.items():
         description = cleandoc(handler.__doc__).replace("\n", " ")
         if name in hints:
             description += " " + hints[name]
@@ -198,21 +198,22 @@ def catalogue(db: Store):
     return specs
 
 
-def invoke(db: Store, name: str, call: Call, key: str | None = None):
+def invoke(db: Store, name: str, call: Call, key: str | None = None) -> tuple[dict, str]:
+    """Return the public data and a separate internal decision for this request."""
     scope = db.scope(call)
     if name not in TOOLS:
-        raise ToolError("not_found", "Unknown tool. Consult GET /tools.")
-    model, handler = TOOLS[name]
+        raise ToolError("unknown_tool", "Unknown tool. Consult GET /tools.")
+    model, handler, success = TOOLS[name]
     try:
         args = model.model_validate(call.args)
     except ValidationError as error:
         missing = [e["loc"][0] for e in error.errors() if e["type"] == "missing"]
         if missing:
             raise ToolError(
-                "needs_clarification", f"Ask for {', '.join(missing)} before proceeding."
+                "missing_args", f"Ask for {', '.join(missing)} before proceeding."
             ) from None
         raise ToolError(
-            "invalid_request", "Check argument names, types and values against GET /tools."
+            "invalid_args", "Check argument names, types and values against GET /tools."
         ) from None
 
     if isinstance(args, Student):
@@ -221,17 +222,17 @@ def invoke(db: Store, name: str, call: Call, key: str | None = None):
         # Always derive ownership from the session, never a supplied student ID.
         sid = db.sessions.get(args.session_id, {}).get("student_id")
     else:
-        return handler(db, call, args, scope)
+        return handler(db, call, args, scope), success
     if sid not in scope:
         raise ToolError(
-            "forbidden",
+            "outside_scope",
             "Use only records available to this caller. Do not retry with another identity.",
         )
     if isinstance(args, (Move, Escalation, Feedback)):
         prior = db.receipt(name, call, key)
         if prior is not None:
-            return prior
+            return prior, "receipt_replayed"
         data = handler(db, call, args, scope)
         db.record(name, call, data, key)
-        return data
-    return handler(db, call, args, scope)
+        return data, success
+    return handler(db, call, args, scope), success

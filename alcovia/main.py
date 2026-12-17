@@ -1,5 +1,7 @@
 """Run a single local service instance against Alcovia's synthetic records."""
 
+from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 from typing import Annotated
 
@@ -8,14 +10,14 @@ from fastapi import Path as PathParameter
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from .contracts import Call, Refusal, Success, ToolError, ToolSpec
+from .contracts import OUTCOMES, Call, Refusal, Success, ToolError, ToolSpec
 from .store import Store, source
 from .tools import TOOLS, catalogue, invoke
 
 STORAGE_ERROR = {
     "ok": False,
     "error": {
-        "code": "invalid_request",
+        "code": OUTCOMES["storage_unavailable"],
         "message": "Storage unavailable. Check the result before retrying.",
     },
 }
@@ -26,7 +28,12 @@ STORAGE_RESPONSE = {
 }
 
 
-def create_app(log_path: Path = Path("actions_log.jsonl")) -> FastAPI:
+def create_app(
+    log_path: Path = Path("actions_log.jsonl"),
+    *,
+    on_decision: Callable[[dict[str, str]], None] | None = None,
+) -> FastAPI:
+    """Pass on_decision=events.append locally to observe tool, outcome and reason codes."""
     app = FastAPI(
         title="Alcovia assistant tools",
         description="Use GET /tools to choose a tool and inspect its arguments. "
@@ -34,19 +41,29 @@ def create_app(log_path: Path = Path("actions_log.jsonl")) -> FastAPI:
     )
     db = Store(log_path)
 
+    def notify(name: str | None, reason: str):
+        if on_decision is None or name is None:
+            return
+        tool = name if name in TOOLS else "unknown"
+        # The observer never sees request data. Its failure must not undo a committed action.
+        with suppress(Exception):
+            on_decision({"tool": tool, "outcome": OUTCOMES[reason], "reason": reason})
+
     @app.exception_handler(ToolError)
     async def refused(request, exc):
+        notify(request.path_params.get("tool_name"), exc.reason)
         return JSONResponse({"ok": False, "error": {"code": exc.code, "message": str(exc)}})
 
     @app.exception_handler(RequestValidationError)
     async def invalid_body(request, exc):
         # Never echo caller input in framework validation errors.
         return await refused(
-            request, ToolError("invalid_request", "Supply caller_id, role and an args object.")
+            request, ToolError("invalid_envelope", "Supply caller_id, role and an args object.")
         )
 
     @app.exception_handler(OSError)
     async def storage_error(request, exc):
+        notify(request.path_params.get("tool_name"), "storage_unavailable")
         return JSONResponse(STORAGE_ERROR, status_code=503)
 
     @app.get("/tools", response_model=list[ToolSpec])
@@ -89,7 +106,9 @@ def create_app(log_path: Path = Path("actions_log.jsonl")) -> FastAPI:
         write to the local log. Reset before replaying a sequence.
         """
         with db.lock:
-            return {"ok": True, "data": invoke(db, tool_name, body, idempotency_key)}
+            data, reason = invoke(db, tool_name, body, idempotency_key)
+        notify(tool_name, reason)
+        return {"ok": True, "data": data}
 
     @app.post("/reset", response_model=Success, responses={503: STORAGE_RESPONSE})
     def reset():
