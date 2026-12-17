@@ -1,0 +1,8 @@
+*
+!alcovia/
+!alcovia/*.py
+!data/
+!data/*.json
+!pyproject.toml
+!uv.lock
+**/__pycache__/

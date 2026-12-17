@@ -64,3 +64,13 @@ def test_malformed_json(client):
 def test_unusable_calls(call, journal, tool, args, code):
     assert call(tool, "P001", **args)["error"]["code"] == code
     assert not journal.exists()
+
+
+def test_interactive_docs_offer_the_matching_request_for_each_tool(client):
+    assert client.get("/docs").status_code == 200
+    op = client.get("/openapi.json").json()["paths"]["/tools/{tool_name}"]["post"]
+    examples = op["requestBody"]["content"]["application/json"]["examples"]
+    path = next(item for item in op["parameters"] if item["name"] == "tool_name")
+    assert set(path["schema"]["enum"]) == set(examples)
+    for sample in source("sample_calls"):
+        assert examples[sample["tool"]]["value"] == sample["request"]

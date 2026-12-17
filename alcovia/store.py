@@ -64,6 +64,7 @@ class Store:
                 raise ValueError("Conflicting session records")
         self.sessions = self.original.copy()
         self.moves = Counter()
+        self.receipts = {}
         if log.exists():
             with log.open(encoding="utf-8") as entries:
                 for line in entries:
@@ -75,23 +76,37 @@ class Store:
             raise ToolError("forbidden", "This identity cannot use the tools.")
         return ids
 
+    def receipt(self, tool, call, key):
+        if key is None:
+            return None
+        event = self.receipts.get((call.role, call.caller_id, key))
+        if event is None:
+            return None
+        if event["tool"] != tool or event["args"] != call.args:
+            raise ToolError(
+                "invalid_request", "Use a fresh Idempotency-Key for a different action."
+            )
+        return event["result"]
+
     def _apply(self, event):
         if event["tool"] == "reschedule_session":
-            args = event["args"]
-            key = args["session_id"]
-            self.sessions[key] = {**self.sessions[key], "start": args["new_datetime"]}
-            self.moves[event["student_id"], event["timestamp"][:7]] += 1
+            session = event["result"]["session"]
+            sid = session["session_id"]
+            self.sessions[sid] = {**self.sessions[sid], "start": session["start"]}
+            self.moves[session["student_id"], event["timestamp"][:7]] += 1
+        if "key" in event:
+            self.receipts[event["role"], event["caller_id"], event["key"]] = event
 
-    def record(self, tool, call, args, **details):
-        # Publish a change to readers only after the log write succeeds.
+    def record(self, tool, call, result, key):
+        # One journal entry describes the request and the receipt it produced.
         event = {
             "tool": tool,
             "timestamp": self.now.isoformat(),
-            "caller_id": call.caller_id,
-            "role": call.role,
-            "args": args.model_dump(),
-            **details,
+            **call.model_dump(),
+            "result": result,
         }
+        if key is not None:
+            event["key"] = key
         with self.log.open("a", encoding="utf-8") as log:
             log.write(json.dumps(event) + "\n")
         self._apply(event)
@@ -100,3 +115,4 @@ class Store:
         self.log.write_text("", encoding="utf-8")
         self.sessions = self.original.copy()
         self.moves.clear()
+        self.receipts.clear()

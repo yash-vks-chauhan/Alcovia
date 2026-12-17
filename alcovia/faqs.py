@@ -6,30 +6,30 @@ from .contracts import ToolError
 
 # Match the intent of a question, not incidental words like "session" or "coach".
 # Each pattern applies to both stored questions and user paraphrases.
-TOPICS = (
-    r"what (?:is|s) (?:the )?alcovia|age (?:range|group|limit)|who (?:can join|is eligible)",
-    r"reschedul\w*|rebook\w*|(?:move|shift|postpone)\b.*session\w*|change .*\b(?:time|slot|date)\b|notice",
-    r"refund\w*|money back",
-    r"how long.*(?:session|check in)\w*|duration|session length|how many minutes",
-    r"miss(?:ed|ing|es)?\b.*session\w*|no show",
-    r"(?:contact|reach|message|speak to|talk to)\b.*coach|coach repl\w*",
-    r"(?:progress|monthly|parent) reports?\b|parents?\b.*(?:updates?|progress)",
-    r"download\w*|install\w*|app link",
-    r"workshops?",
-    r"(?:switch|change|replace)\b.*mentors?|(?:different|new) mentor",
-    r"paus\w*|put .*on hold|exam break",
-    r"road ?maps?",
-    r"progress\b.*(?:track\w*|measur\w*)|(?:track\w*|measur\w*)\b.*progress",
-    r"payment (?:methods?|options?|modes?)|how (?:can|do) (?:i|we) pay|instal+ments?|upi|credit cards?",
-    r"siblings?|second child|family discount",
-    r"winter break|winter holidays?|year end break",
-    r"(?:student )?data (?:protect\w*|privacy|safe\w*)|privacy|who (?:can see|can access|has access)",
-    r"retention|renewal discounts?|discount\b.*(?:renewal|coach)",
-    r"escalation\w*|sla",
-    r"support hours|whatsapp|support\b.*(?:open|available)",
-    r"certificat\w*|portfolio",
-    r"universit\w*|college\w*|admissions?",
-)
+TOPICS = {
+    "overview": r"^what (?:is|s) (?:the )?alcovia(?: program(?:me)?)?$|age (?:range|group|limit)|who (?:can join|is eligible)",
+    "reschedule": r"reschedul\w*|rebook\w*|(?:move|shift|postpone)\b.*(?:sessions?|class)|change .*\b(?:time|slot|date)\b|notice period",
+    "refund": r"refund\w*|money back",
+    "duration": r"how long.*(?:session|check in)\w*|session (?:duration|length)|how many minutes.*session|duration of .*session",
+    "absence": r"miss(?:ed|ing|es)?\b.*session\w*|no show",
+    "contact": r"(?:contact|reach|message|speak to|talk to)\b.*coach|coach repl\w*",
+    "reports": r"(?:progress|monthly|parent) reports?|parents?\b.*(?:updates?|reports?|progress)",
+    "download": r"(?:download|install)\w*.*app|app (?:link|download)",
+    "workshops": r"^workshops?$|(?:when|time|schedule|often|days?)\b.*workshops?|workshops? (?:held|times?|timings?|schedule|date\w*|days?)",
+    "mentor": r"(?:switch|change|replace)\b.*mentors?|(?:different|new) mentor",
+    "pause": r"paus\w*|put .*on hold|exam break|take a break",
+    "roadmap": r"road ?maps?",
+    "progress": r"progress\b.*(?:track\w*|measur\w*)|(?:track\w*|measur\w*)\b.*progress",
+    "payment": r"payment (?:methods?|options?|modes?)|how (?:to|(?:can|do) (?:i|we)) pay|instal+ments?|upi|credit cards?",
+    "sibling": r"siblings? (?:discounts?|offers?)|second child|family discount|discount\w*\b.*siblings?|^discounts?$",
+    "break": r"winter break|winter holidays?|year end break",
+    "privacy": r"(?:student )?data (?:protect\w*|privacy|safe\w*)|privacy|who (?:can see|can access|has access)",
+    "retention": r"retention|renewal discounts?|discount\b.*(?:renewal|coach)",
+    "escalation": r"escalation\w*|sla",
+    "support": r"support hours|whatsapp\b.*(?:hours|time|open|available)|support\b.*(?:open|available)",
+    "certificate": r"certificat\w*|portfolio",
+    "university": r"universit\w*|college\w*|admissions?",
+}
 
 
 def normalize(text):
@@ -37,7 +37,13 @@ def normalize(text):
 
 
 def topics(text):
-    return {pattern for pattern in TOPICS if re.search(r"\b(?:" + pattern + r")\b", text)}
+    found = {
+        name for name, pattern in TOPICS.items() if re.search(r"\b(?:" + pattern + r")\b", text)
+    }
+    # "Change my mentor session time" is a move, not a request for a new mentor.
+    if "reschedule" in found:
+        found -= {"mentor", "duration"}
+    return found
 
 
 def search(rows, query, role):
@@ -55,6 +61,8 @@ def search(rows, query, role):
     else:
         requested = topics(text)
         matches = [row for question, row in current.items() if requested & topics(question)]
+        if len(matches) > 1:
+            raise ToolError("needs_clarification", "Ask which programme question to answer first.")
     if not matches:
         raise ToolError("not_found", "No published answer is available. Do not guess.")
     return [

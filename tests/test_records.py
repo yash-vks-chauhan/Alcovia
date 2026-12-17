@@ -101,3 +101,29 @@ def test_never_guess_an_unavailable_answer(call, caller, query):
     response = call("search_faqs", caller, query=query)
     assert response["error"]["code"] == "not_found"
     assert "internal" not in str(response)
+
+
+@pytest.mark.parametrize(
+    "query,expected",
+    [
+        ("What is Alcovia's refund policy?", "F018"),
+        ("Change my mentor session time", "F017"),
+        ("How often do parents get reports?", "F007"),
+        ("How long before a session can I reschedule?", "F017"),
+        ("What is Alcovia's escalation SLA?", None),
+        ("What is Alcovia's price?", None),
+        ("What is the price of workshops?", None),
+        ("Are siblings allowed to meet my coach?", None),
+    ],
+)
+def test_context_words_do_not_substitute_for_intent(call, query, expected):
+    answer = call("search_faqs", "P009", query=query)
+    if expected:
+        assert [faq["faq_id"] for faq in answer["data"]["results"]] == [expected]
+    else:
+        assert answer["error"]["code"] == "not_found"
+
+
+def test_ask_which_policy_instead_of_guessing(call):
+    result = call("search_faqs", "P009", query="Tell me about payment methods and refunds")
+    assert result["error"]["code"] == "needs_clarification"

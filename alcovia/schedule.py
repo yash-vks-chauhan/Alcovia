@@ -39,7 +39,9 @@ def matches(row, status, now):
 
 def requested_time(value, zone):
     if not re.fullmatch(
-        r"\d{4}-\d\d-\d\d[Tt ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:[Zz]|[+-]\d\d:\d\d)?", value
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}"
+        r"(?::[0-9]{2}(?:\.[0-9]+)?)?(?:[Zz]|[+-][0-9]{2}:[0-5][0-9])?",
+        value,
     ):
         raise ToolError("invalid_request", "Use an ISO date and time with a UTC offset.")
     try:

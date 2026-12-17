@@ -1,22 +1,22 @@
 # Alcovia assistant tools
 
-Eight HTTP tools for teens, parents and coaches. Run from the repository root with [uv](https://docs.astral.sh/uv/) and Python 3.11+.
+Eight HTTP tools for teens, parents and coaches. From the repo root, start one local server with [uv](https://docs.astral.sh/uv/) and Python 3.11+.
 
 ```sh
 uv run --locked uvicorn alcovia.main:create_app --factory
 ```
 
-Open [GET /tools](http://127.0.0.1:8000/tools) for argument schemas. Run `uv run --locked pytest -q` for the tests. Each test uses a separate log.
+With Docker, run `docker compose up --build`. Open [interactive docs](http://127.0.0.1:8000/docs), select the same tool and example, then execute. [GET /tools](http://127.0.0.1:8000/tools) describes each argument schema.
 
-```sh
-curl -s http://127.0.0.1:8000/tools/list_students -H 'Content-Type: application/json' \
-  -d '{"caller_id":"P004","role":"parent","args":{}}'
-```
+| Check | Command |
+| --- | --- |
+| Five reviewer scenarios | `uv run --locked pytest -v tests/test_review.py` |
+| All 33 identities and the eight [examples](data/sample_calls.json) | `uv run --locked pytest -q` |
 
-### Decisions from the data
+## Decisions from the data
 
-- **Access.** The app supplies a trusted identity. Teens see themselves. Parents and coaches need matching links in both records. Filter before matching names because two students share “Aarav”. Unknown and inaccessible IDs produce the same refusal. Only family summaries leave the service, even when a private note looks like an instruction.
-- **Evidence.** Collapse identical S057 rows, normalize stored dates and student IDs, and preserve conflicting dated sources. ST002’s roadmap says done while a newer entry says pending. A missing roadmap returns `not_found`. An empty date range returns an empty list. FAQs use the latest visible version per question, with internal answers limited to coaches.
-- **Time.** Use only `meta.json` (21 Dec 2026, 10 am IST). A past “scheduled” row is past. Cancellations appear only in unfiltered lists. Require an explicit offset for moves. F017 implies 12 hours’ notice for both times and three successful moves per student per IST calendar month of the request.
-- **Scheduling.** Any linked caller can move an active student’s upcoming session. Reject overlaps for either participant and new slots touching 30 Dec–3 Jan (F016). Adjacent slots are fine. Keep S068 visible and allow moving it out of the break. Paused students can still read, give feedback and request help.
-- **State.** Use one local worker. A lock covers checking, logging and applying each change. Successful actions append to `actions_log.jsonl`. Moves replay on restart. Tasks and feedback stay in the log without external delivery. `POST /reset` restores the supplied data and clears the log. Keep this synthetic service local because identities and reset are supplied by the test harness.
+- **Access.** Trust the app’s caller ID and role. Teens see themselves. Parent and coach links must agree in both directions. Filter before matching names because two students share “Aarav”. Unknown and inaccessible IDs give the same refusal. Sessions expose only family summaries, even when a private note looks like an instruction.
+- **Records.** Collapse the identical S057 rows. Normalize mixed dates and stored IDs. Keep dated evidence separate when ST002’s roadmap says done and a later log says pending. A missing roadmap returns `not_found`. An empty progress range returns a list with no entries.
+- **FAQs.** Match questions and common paraphrases against the latest visible versions. Only coaches see internal policies. Ask for clarification on multiple topics. Unmatched questions get `not_found`.
+- **Schedule.** Use `meta.json` for now and IST. Past “scheduled” rows count as past. Cancellations appear only in unfiltered lists. Any linked caller may move an active student’s upcoming session. Require an offset, 12 hours’ notice for both times and at most three moves per student in the month of the request (F017). Reject overlaps for either participant. Allow adjacent slots. Keep S068 visible and block new moves into 30 Dec–3 Jan (F016).
+- **Actions.** One worker serializes decisions and appends successful actions to `actions_log.jsonl`. Restart replays the log. An optional `Idempotency-Key` header lets the same caller retry an action for its original receipt. Tasks and feedback stay local. `POST /reset` clears the log, receipts and changes. Keep this demo local because callers supply identities and reset affects everyone.

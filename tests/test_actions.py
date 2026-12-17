@@ -103,6 +103,6 @@ def test_task_and_feedback_are_independent_receipts(call, journal):
         "log_feedback",
         "log_feedback",
     ]
-    assert events[0]["task_id"] == task["task_id"]
+    assert events[0]["result"]["task"] == task
     assert events[0]["args"]["summary"] == "Need a later start"
-    assert [event["feedback_id"] for event in events[1:]] == ids
+    assert [event["result"]["feedback"]["feedback_id"] for event in events[1:]] == ids

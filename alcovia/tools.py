@@ -115,9 +115,7 @@ def reschedule_session(db, call, args, scope):
     """
     row = db.sessions[args.session_id]
     when = schedule.check_move(db, row, args)
-    normalized = args.model_copy(update={"new_datetime": when.isoformat()})
-    db.record("reschedule_session", call, normalized, student_id=row["student_id"])
-    return {"session": schedule.visible_session(db.sessions[args.session_id], db.zone)}
+    return {"session": schedule.visible_session({**row, "start": when.isoformat()}, db.zone)}
 
 
 def escalate_to_coach(db, call, args, scope):
@@ -132,7 +130,6 @@ def escalate_to_coach(db, call, args, scope):
         "coach_id": db.students[args.student_id]["coach_id"],
         "reason": args.reason,
     }
-    db.record("escalate_to_coach", call, args, **task)
     return {"task": task}
 
 
@@ -142,7 +139,6 @@ def log_feedback(db, call, args, scope):
     creating a coach task or sending messages. For requested follow-up use escalate_to_coach.
     """
     feedback = {"feedback_id": f"FB-{uuid4().hex}", "student_id": args.student_id}
-    db.record("log_feedback", call, args, **feedback)
     return {"feedback": feedback}
 
 
@@ -175,7 +171,7 @@ def catalogue():
     ]
 
 
-def invoke(db: Store, name: str, call: Call):
+def invoke(db: Store, name: str, call: Call, key: str | None = None):
     scope = db.scope(call)
     if name not in TOOLS:
         raise ToolError("not_found", "Unknown tool. Consult GET /tools.")
@@ -204,4 +200,11 @@ def invoke(db: Store, name: str, call: Call):
             "forbidden",
             "Use only records available to this caller. Do not retry with another identity.",
         )
+    if isinstance(args, (Move, Escalation, Feedback)):
+        prior = db.receipt(name, call, key)
+        if prior is not None:
+            return prior
+        data = handler(db, call, args, scope)
+        db.record(name, call, data, key)
+        return data
     return handler(db, call, args, scope)
