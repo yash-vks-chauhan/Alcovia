@@ -160,6 +160,32 @@ def payments(p):
 
 @scenario(
     "Policy",
+    "Age eligibility and sibling discounts",
+    "Can my second child join at age 8?",
+    "Use the published age range. Reserve the discount policy for a separate question about fees.",
+)
+def eligibility(p):
+    age = p.call(
+        "search_faqs", "P001", decision="faq_matched", query="Can my second child join at age 8?"
+    )["results"]
+    discount = p.call(
+        "search_faqs",
+        "P001",
+        decision="faq_matched",
+        query="How much off does the second child get?",
+    )["results"]
+    check(
+        [r["faq_id"] for r in age] == ["F001"]
+        and "11-18" in age[0]["answer"]
+        and [r["faq_id"] for r in discount] == ["F015"]
+        and "15%" in discount[0]["answer"],
+        "The age range or sibling discount did not match the requested fact.",
+    )
+    return "The first question returned ages 11–18. Only the second returned the 15% discount."
+
+
+@scenario(
+    "Policy",
     "Two topics at once",
     "Tell me about payment methods and refunds.",
     "Ask which policy to address first.",

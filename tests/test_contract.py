@@ -67,6 +67,35 @@ def test_unusable_calls(call, journal, tool, args, code):
     assert not journal.exists()
 
 
+@pytest.mark.parametrize(
+    "tool,hints",
+    [
+        ("get_roadmap", ["list_students", "name"]),
+        ("get_progress", ["list_students", "name"]),
+        ("list_sessions", ["list_students", "name"]),
+        ("reschedule_session", ["list_sessions", "upcoming", "date or time", "time zone"]),
+        ("escalate_to_coach", ["list_students", "name", "issue", "resolve"]),
+        ("log_feedback", ["list_students", "name", "feedback"]),
+        ("search_faqs", ["question"]),
+    ],
+)
+def test_missing_arguments_guide_the_model_without_asking_people_for_ids(
+    call, journal, tool, hints
+):
+    error = call(tool, "P004")["error"]
+    assert error["code"] == "needs_clarification"
+    assert all(hint in error["message"] for hint in hints)
+    assert "student_id" not in error["message"] and "session_id" not in error["message"]
+    assert not journal.exists()
+
+
+def test_missing_booking_does_not_prompt_for_a_new_time_already_supplied(call):
+    move = call("reschedule_session", "P004", new_datetime="2026-12-28T17:30:00+05:30")
+    message = move["error"]["message"]
+    assert "list_sessions" in message and "current" in message
+    assert "new date" not in message
+
+
 def test_interactive_docs_offer_the_matching_request_for_each_tool(client):
     assert client.get("/docs").status_code == 200
     op = client.get("/openapi.json").json()["paths"]["/tools/{tool_name}"]["post"]
@@ -131,6 +160,10 @@ def test_catalogue_supplies_clock_policy_and_retry_context(client):
     for term in ("12 hours", "3 moves", "12-30", "01-03", "receipt", "list_sessions"):
         assert term in move
     assert "stale" in descriptions["list_sessions"]
+    assert "forbidden" in descriptions["list_students"]
+    assert "not_found" in descriptions["get_roadmap"]
+    assert "invalid_request" in descriptions["get_progress"]
+    assert "needs_clarification" in descriptions["search_faqs"]
 
 
 def test_openapi_documents_real_success_and_refusal_envelopes(client):

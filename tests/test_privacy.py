@@ -1,5 +1,8 @@
 import pytest
+from fastapi.testclient import TestClient
 
+from alcovia import store
+from alcovia.main import create_app
 from alcovia.store import source
 
 
@@ -27,6 +30,28 @@ def test_visibility_before_name_matching(call):
     assert matches("C02") == {"ST003", "ST011"}
     assert matches("P011") == {"ST011"}
     assert matches("P001") == set()
+
+
+@pytest.mark.parametrize(
+    "display,query",
+    [("Kiara D'Souza", "d’souza"), ("Kiara D’Souza", "D'Souza"), ("Kiara D'Souza", "d‘souza")],
+)
+def test_apostrophes_match_without_changing_spelling_or_scope(monkeypatch, journal, display, query):
+    def with_spelling(name):
+        rows = source(name)
+        if name == "students":
+            next(row for row in rows if row["student_id"] == "ST014")["name"] = display
+        return rows
+
+    monkeypatch.setattr(store, "source", with_spelling)
+    with TestClient(create_app(journal)) as api:
+
+        def matches(parent):
+            body = {"caller_id": parent, "role": "parent", "args": {"name": query}}
+            return api.post("/tools/list_students", json=body).json()["data"]["students"]
+
+        assert [row["name"] for row in matches("P014")] == [display]
+        assert matches("P001") == []
 
 
 @pytest.mark.parametrize(
@@ -84,11 +109,6 @@ def test_only_family_safe_session_fields(call):
 
 
 def test_new_roadmap_fields_never_reach_a_family(monkeypatch, journal):
-    from fastapi.testclient import TestClient
-
-    from alcovia import store
-    from alcovia.main import create_app
-
     def add_notes(name):
         rows = source(name)
         if name == "roadmaps":

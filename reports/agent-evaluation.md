@@ -1,6 +1,6 @@
 # AI agent evaluation
 
-**13/13 scenarios passed · 35 calls across 8 tools · 9/9 expected refusals matched**
+**14/14 scenarios passed · 37 calls across 8 tools · 9/9 expected refusals matched**
 
 These [scripted scenarios](../evaluation/scenarios.py) exercise the local FastAPI service.
 They measure tool behavior. They do not evaluate a language model or Alcovia’s hidden tests.
@@ -14,6 +14,7 @@ They measure tool behavior. They do not evaluate a language model or Alcovia’s
 | Records | Missing plan and empty history | Pass | No plan was on file. The progress lookup succeeded with zero entries. |
 | Policy | A staff-only policy | Pass | The parent received no answer. The coach matched the staff policy. |
 | Policy | An unsupported payment request | Pass | Only the net banking question matched the payment methods policy (F014). |
+| Policy | Age eligibility and sibling discounts | Pass | The first question returned ages 11–18. Only the second returned the 15% discount. |
 | Policy | Two topics at once | Pass | The service asked for clarification without selecting a policy. |
 | Scheduling | A move on short notice | Pass | F017 required 12 hours. With 90 minutes left, the schedule and log stayed unchanged. |
 | Scheduling | Local time at the winter break | Pass | The 45-minute slot crossed midnight into 30 Dec IST. Neither attempt logged a move. |
@@ -41,4 +42,4 @@ The optional [HTTP benchmark](../evaluation/benchmark.py) compares one client wi
 one local worker. Each run excludes 40 warmup requests, resets state and measures 1,000 requests.
 It checks responses and logged receipts. Timings depend on the machine and appear only in the local reports.
 
-Dataset clock `2026-12-21T10:00:00+05:30` · Source and data fingerprint `ade55be94bae`
+Dataset clock `2026-12-21T10:00:00+05:30` · Source and data fingerprint `23cb147e7f44`

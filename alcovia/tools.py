@@ -22,22 +22,26 @@ from .contracts import (
 from .store import Store
 
 
+def _name_key(name: str) -> str:
+    return " ".join(name.casefold().split()).replace("’", "'").replace("‘", "'")
+
+
 def list_students(db, call, args, scope):
     """
-    Resolve a name or discover which students the caller represents. A partial name can return
-    several students. Ask which one before using an ID. An empty list means no visible match.
+    Find students visible to the caller, optionally by partial name. If several match, ask for
+    the full name before selecting one. An empty list means no visible match. On forbidden,
+    stop and keep the caller's identity unchanged.
     """
-    query = "" if args.name is MISSING else " ".join(args.name.casefold().split())
+    query = "" if args.name is MISSING else _name_key(args.name)
     students = []
     for sid, row in db.students.items():
         if sid not in scope:
             continue
-        name = " ".join(row["name"].split())
-        if query in name.casefold():
+        if query in _name_key(row["name"]):
             students.append(
                 {
                     "student_id": sid,
-                    "name": name,
+                    "name": " ".join(row["name"].split()),
                     "grade": row["grade"],
                     "coach_id": row["coach_id"],
                     "status": row["status"],
@@ -49,8 +53,8 @@ def list_students(db, call, args, scope):
 def get_roadmap(db, call, args, scope):
     """
     Read goals, milestones and their recorded status. Check updated_at against get_progress
-    before claiming completion. If sources disagree, explain the uncertainty. A missing plan
-    does not imply no goals.
+    before claiming completion. Explain any disagreement. On not_found, say the plan is
+    missing and avoid conclusions about the student's goals.
     """
     plan = db.roadmaps.get(args.student_id)
     if plan is None:
@@ -87,8 +91,9 @@ def list_sessions(db, call, args, scope):
 
 def get_progress(db, call, args, scope):
     """
-    Read dated progress entries, earliest first. Omit either bound for an open range. Empty
-    results mean no entries in that period. Do not infer that the student made no progress.
+    Read dated progress entries, earliest first. Omit either bound for an open range. On
+    invalid_request, check dates and range order. Empty results mean no entries in that
+    period. Do not infer that the student made no progress.
     """
     try:
         first = date.fromisoformat(args.start) if args.start is not MISSING else date.min
@@ -109,9 +114,9 @@ def get_progress(db, call, args, scope):
 
 def search_faqs(db, call, args, scope):
     """
-    Find current programme policies for the caller's audience. Use for general questions, never
-    personal records. Quote only relevant results. If no answer exists, say so and offer to ask
-    the coach.
+    Find current programme policies for the caller's audience. Keep personal records out of
+    the query. On needs_clarification, ask which topic to address. On not_found, say the
+    answer is unavailable and offer to ask the coach.
     """
     return {"results": faqs.search(db.faqs, args.query, call.role)}
 
@@ -163,12 +168,6 @@ TOOLS = {
 }
 
 
-ERROR_GUIDANCE = (
-    "On forbidden, stop. On not_found, report missing evidence. "
-    "On needs_clarification, ask the caller. On invalid_request, check the input or policy."
-)
-
-
 def catalogue(db: Store):
     clock = f"Now is {db.now.isoformat()} (IST)."
     hours = schedule.NOTICE.total_seconds() / 3600
@@ -191,11 +190,25 @@ def catalogue(db: Store):
         specs.append(
             {
                 "name": name,
-                "description": description + " " + ERROR_GUIDANCE,
+                "description": description,
                 "parameters": model.model_json_schema(),
             }
         )
     return specs
+
+
+MISSING_HINTS = {
+    "student_id": "Use list_students. If the student is unclear, ask for their full name.",
+    "session_id": (
+        "Use list_students if needed, then list_sessions with status upcoming. "
+        "If several bookings match, ask for the current session date or time."
+    ),
+    "new_datetime": "Ask for the new date, time and time zone.",
+    "query": "Ask which programme question the caller wants answered.",
+    "reason": "Use a short label for the caller's stated issue.",
+    "summary": "Ask what the caller wants the coach to resolve.",
+    "text": "Ask for the feedback in the caller's own words.",
+}
 
 
 def invoke(db: Store, name: str, call: Call, key: str | None = None) -> tuple[dict, str]:
@@ -209,9 +222,8 @@ def invoke(db: Store, name: str, call: Call, key: str | None = None) -> tuple[di
     except ValidationError as error:
         missing = [e["loc"][0] for e in error.errors() if e["type"] == "missing"]
         if missing:
-            raise ToolError(
-                "missing_args", f"Ask for {', '.join(missing)} before proceeding."
-            ) from None
+            guidance = " ".join(MISSING_HINTS[field] for field in missing)
+            raise ToolError("missing_args", guidance) from None
         raise ToolError(
             "invalid_args", "Check argument names, types and values against GET /tools."
         ) from None

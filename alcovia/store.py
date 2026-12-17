@@ -15,9 +15,21 @@ from .contracts import Call, ToolError
 DATA = Path(__file__).resolve().parent.parent / "data"
 logger = logging.getLogger(__name__)
 RECEIPTS = {
-    "reschedule_session": "session",
-    "log_feedback": "feedback",
-    "escalate_to_coach": "task",
+    "reschedule_session": (
+        "session",
+        {
+            "session_id",
+            "student_id",
+            "type",
+            "mentor_name",
+            "start",
+            "duration_min",
+            "status",
+            "summary",
+        },
+    ),
+    "log_feedback": ("feedback", {"feedback_id", "student_id"}),
+    "escalate_to_coach": ("task", {"task_id", "student_id", "coach_id", "reason"}),
 }
 
 
@@ -74,6 +86,7 @@ class Store:
         self.sessions = self.original.copy()
         self.moves = Counter()
         self.receipts = {}
+        self._append_blocked = False
         if log.exists():
             self._replay()
 
@@ -101,15 +114,35 @@ class Store:
                 try:
                     # Complete JSON with an unknown action or a missing receipt is not a
                     # torn write. Stop rather than replaying an incomplete history.
-                    receipt = RECEIPTS[event["tool"]]
-                    if not isinstance(event["result"][receipt], dict):
-                        raise TypeError
+                    self._validate_record(event)
                     self._apply(event)
                 except (KeyError, TypeError, ValueError):
                     raise ValueError(f"Invalid action record at line {number}") from None
                 if not line.endswith(b"\n"):
                     # The receipt was complete. Keep it separate from the next append.
                     entries.write(b"\n")
+
+    def _validate_record(self, event):
+        # A retry returns the saved receipt directly. Reject missing or unexpected fields.
+        kind, fields = RECEIPTS[event["tool"]]
+        data = event["result"]
+        row = data[kind]
+        if not isinstance(row, dict) or set(data) != {kind} or set(row) != fields:
+            raise ValueError
+        ref = row[f"{kind}_id"]
+        if not isinstance(ref, str) or not ref.strip():
+            raise ValueError
+        if datetime.fromisoformat(event["timestamp"]).tzinfo is None:
+            raise ValueError
+
+        student = self.students[row["student_id"]]
+        if kind == "session":
+            if datetime.fromisoformat(row["start"]).tzinfo is None:
+                raise ValueError
+            if self.original[ref]["student_id"] != row["student_id"]:
+                raise ValueError
+        elif kind == "task" and row["coach_id"] != student["coach_id"]:
+            raise ValueError
 
     def scope(self, call: Call) -> set[str]:
         ids = self.access.get((call.role, call.caller_id))
@@ -146,12 +179,35 @@ class Store:
         }
         if key is not None:
             event["key"] = key
-        with self.log.open("a", encoding="utf-8") as log:
-            log.write(json.dumps(event) + "\n")
+        self._append(json.dumps(event) + "\n")
         self._apply(event)
+
+    def _append(self, line):
+        if self._append_blocked:
+            raise OSError("Journal requires recovery before further writes.")
+        # The caller holds the lock throughout. A failed open leaves the journal intact.
+        try:
+            boundary = self.log.stat().st_size
+        except FileNotFoundError:
+            boundary = 0
+        stream = self.log.open("a", encoding="utf-8")
+        try:
+            with stream as log:
+                if log.write(line) != len(line):
+                    raise OSError("Incomplete action log append.")
+                log.flush()
+                os.fsync(log.fileno())
+        except OSError:
+            # Close first so buffered bytes cannot spill into a later record. If rollback
+            # itself fails, leave writes blocked until restart recovery or an explicit reset.
+            self._append_blocked = True
+            os.truncate(self.log, boundary)
+            self._append_blocked = False
+            raise
 
     def reset(self):
         self.log.write_text("", encoding="utf-8")
         self.sessions = self.original.copy()
         self.moves.clear()
         self.receipts.clear()
+        self._append_blocked = False
