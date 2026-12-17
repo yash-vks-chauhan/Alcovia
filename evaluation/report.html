@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alcovia · Evaluation report</title>
+<style>
+  :root { --ink:#132b43; --muted:#4d6070; --teal:#006959; --red:#a42a28; --line:#d5dbd8; --paper:#faf9f4 }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.55 system-ui,sans-serif }
+  main { width:min(920px,92%); margin:clamp(16px,4vw,48px) auto 60px; border-top:4px solid var(--ink) }
+  .row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px }
+  header { margin:18px 0 30px }
+  h1,h2 { font-family:Georgia,serif; letter-spacing:-.035em; line-height:1.12; margin:0 }
+  h1 { font-size:clamp(36px,6vw,62px) }
+  h2 { font-size:clamp(26px,4vw,34px) }
+  p { margin:10px 0 0; max-width:76ch; color:var(--muted) }
+  .label { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.09em; color:var(--muted) }
+  code,.index { font:13px/1.6 ui-monospace,monospace; overflow-wrap:anywhere }
+  .good,.bad { color:var(--teal); font-weight:700; font-size:14px }
+  .bad { color:var(--red) }
+  header strong { padding:4px 12px; border:1px solid currentColor; border-radius:100px }
+  #metrics { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; border-block:1px solid var(--ink); padding:20px 0; margin:26px 0 10px }
+  #metrics b { display:block; font-size:clamp(27px,4vw,40px); letter-spacing:-.04em; line-height:1.2 }
+  #metrics small, #source { font-size:13px; color:var(--muted) }
+  section { margin-top:40px }
+  button { font:inherit; font-size:14px; color:var(--teal); background:none; border:0; padding:8px 0; text-decoration:underline; text-underline-offset:4px }
+  summary,button { cursor:pointer }
+  :focus-visible { outline:3px solid var(--teal); outline-offset:3px }
+  details { border-bottom:1px solid var(--line) }
+  summary { list-style:none; display:grid; grid-template-columns:26px 1fr 98px 55px 18px; align-items:center; gap:12px; padding:17px 4px }
+  summary::-webkit-details-marker { display:none }
+  summary::after { content:"+"; color:var(--teal); font:22px/1 monospace }
+  details[open]>summary::after { content:"−" }
+  summary:hover,details[open] { background:#edf3ef }
+  .index,.group { color:var(--muted); font-size:13px }
+  .body { padding:0 26px 24px 42px; overflow-wrap:anywhere }
+  .compare { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:16px 0 }
+  .compare p,.step p { margin:2px 0; color:var(--ink); font-size:15px }
+  .step { border-top:1px solid #c7d4d0; padding-top:12px; margin-top:12px }
+  .reason { color:var(--muted) }
+  .step code { max-width:100% }
+  #cases,.table { margin-top:16px; border-top:1px solid var(--ink) }
+  .table { overflow:auto }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums }
+  th,td { border-bottom:1px solid var(--line); padding:10px 4px; text-align:right }
+  th:first-child { text-align:left }
+  tbody th { font-weight:400; color:var(--muted) }
+  tbody tr:nth-child(2),tbody tr:nth-child(4) { background:#e7f1ed; font-weight:700 }
+  .method { font-size:14px; margin-top:16px; color:var(--muted) }
+  @media (max-width:620px) {
+    summary { grid-template-columns:1fr auto auto; gap:3px 10px }
+    .index { display:none }
+    .group { grid-area:1/1 }
+    summary b { grid-area:2/1 }
+    summary strong,summary::after { grid-row:1/3 }
+    .body { padding:0 10px 16px }
+    .compare { grid-template-columns:1fr }
+    #metrics { gap:8px; padding:14px 0 }
+    #metrics small { display:block; line-height:1.35 }
+    table { font-size:14px }
+  }
+  @media print { body { background:white } button { display:none } details,tr { break-inside:avoid } }
+</style>
+<main>
+  <header class="row"><span class="label">Alcovia · Assistant tools</span></header>
+  <h1></h1>
+  <p>These local checks simulate AI agent calls to the tools. No language model or hidden hiring tests were run.</p>
+  <div id="metrics"></div>
+  <div id="source" class="row"></div>
+  <section>
+    <div class="row"><h2>Scenario evidence</h2><button aria-controls="cases">Expand all</button></div>
+    <p>Open a scenario to compare results. A refusal passes when both the error and its reason match.</p>
+    <div id="cases"></div>
+  </section>
+  <noscript>Enable JavaScript to read this offline report.</noscript>
+</main>
+<script>
+  const report = __REPORT_JSON__;
+  const {cases, benchmark} = report;
+  const find = selector => document.querySelector(selector);
+  function add(parent, tag, text, style = "") {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    node.className = style;
+    parent.append(node);
+    return node;
+  }
+  function verdict(parent, passed) {
+    add(parent, "strong", passed ? "Passed" : "Failed", passed ? "good" : "bad");
+  }
+  find("h1").textContent = report.title;
+  document.title = report.title + " · Alcovia";
+  verdict(find("header"), report.passed);
+  const steps = cases.flatMap(item => item.steps);
+  const refused = steps.filter(step => step.expected !== "ok");
+  function metric(label, value) {
+    const box = add(find("#metrics"), "div", "");
+    add(box, "b", value);
+    add(box, "small", label);
+  }
+  metric("Scenarios passed", cases.filter(item => item.passed).length + "/" + cases.length);
+  metric("Tool calls", steps.length);
+  metric("Refusals matched", refused.length ? refused.filter(s => s.matched).length + "/" + refused.length : "None");
+  const clock = new Date(report.clock).toLocaleString("en-GB", {dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Kolkata"});
+  add(find("#source"), "span", "Scenario clock · " + clock + " IST");
+  add(find("#source"), "code", "Inputs · " + report.fingerprint);
+  cases.forEach((item, index) => {
+    const entry = add(find("#cases"), "details", "");
+    entry.open = !item.passed;
+    const title = add(entry, "summary", "");
+    add(title, "span", String(index + 1).padStart(2,"0"), "index");
+    add(title, "b", item.title);
+    add(title, "span", item.group, "group");
+    verdict(title, item.passed);
+    const body = add(entry, "div", "", "body");
+    add(body, "em", item.question);
+    const compare = add(body, "div", "", "compare");
+    for (const [label, value] of [["Expected", item.expectation], ["Observed", item.observed]]) {
+      const part = add(compare, "div", "");
+      add(part, "span", label, "label");
+      add(part, "p", value);
+    }
+    for (const step of item.steps) {
+      const line = add(body, "div", "", "step");
+      const heading = add(line, "div", "", "row");
+      add(heading, "code", step.role + " · " + step.tool);
+      add(heading, "code", "Expected " + step.expected + " · Got " + step.outcome,
+          step.matched ? "good" : "bad");
+      add(line, "p", step.explanation);
+      add(line, "code", "Reason · " + step.reason +
+          (step.reason === step.expected_reason ? "" : " · Expected " + step.expected_reason), "reason");
+    }
+  });
+  const entries = [...document.querySelectorAll("details")];
+  const allOpen = () => entries.every(entry => entry.open);
+  find("button").onclick = () => {
+    const open = !allOpen();
+    entries.forEach(entry => entry.open = open);
+  };
+  const updateLabel = () => find("button").textContent = allOpen() ? "Collapse all" : "Expand all";
+  entries.forEach(entry => entry.ontoggle = updateLabel);
+  updateLabel();
+
+  if (report.benchmark_error) add(find("main"), "p", report.benchmark_error, "bad");
+  if (benchmark) {
+    const {runs, environment: env, parameters: params} = benchmark;
+    const panel = add(find("main"), "section", "");
+    const heading = add(panel, "div", "", "row");
+    add(heading, "h2", "Local HTTP benchmark");
+    verdict(heading, benchmark.passed);
+    add(panel, "p", "The same requests run first in sequence, then concurrently. The p95 time shows how quickly 95% of requests finished.");
+    const table = add(add(panel, "div", "", "table"), "table", "");
+    const row = table.createTHead().insertRow();
+    add(row, "th", "Metric");
+    for (const run of runs) add(row, "th", run.clients + (run.clients === 1 ? " client" : " clients"));
+    const body = table.createTBody();
+    function measure(label, get) {
+      const row = body.insertRow();
+      add(row, "th", label).scope = "row";
+      for (const run of runs) add(row, "td", get(run));
+    }
+    measure("Result", run => run.passed ? "Passed" : "Failed");
+    measure("Requests / second", run => run.throughput_rps);
+    for (const key of ["p50", "p95", "p99"]) measure(key + " latency (ms)", run => run.latency_ms[key]);
+    measure("Elapsed (s)", run => run.elapsed_seconds);
+    measure("Measured requests", run => run.requests);
+    for (const label of ["Reads", "Refusals", "Writes"]) measure(label, run => run[label.toLowerCase()]);
+    measure("Logged actions", run => run.logged_actions);
+    measure("Errors", run => run.errors);
+    const method = add(panel, "div", "", "method");
+    add(method, "div", params.workers + (params.workers === 1 ? " worker" : " workers") + " · " + params.warmup + " warmup requests excluded per run");
+    add(method, "div", "Latency includes the entire response over loopback HTTP. Validation time is excluded.");
+    add(method, "div", [env.os, env.machine, env.cpu_count + " logical CPUs", "Python " + env.python,
+        "FastAPI " + env.fastapi, "Uvicorn " + env.uvicorn].join(" · "));
+  }
+</script>
+</html>

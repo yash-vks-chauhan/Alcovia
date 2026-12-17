@@ -12,3 +12,7 @@ dist/
 actions_log.jsonl.damaged-*
 coverage.xml
 htmlcov/
+
+# Local reports include machine-specific timings.
+/reports/agent-evaluation.html
+/reports/agent-evaluation.json

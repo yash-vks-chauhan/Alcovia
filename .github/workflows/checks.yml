@@ -19,6 +19,10 @@ jobs:
       - run: uv run --locked ruff format --check .
       - name: Test all tools and report statement and branch coverage
         run: uv run --locked pytest -q --cov --cov-report=term-missing --cov-report=xml
+      - name: Check agent scenarios, benchmark responses and the saved report
+        run: |
+          uv run --locked python -m evaluation --benchmark
+          git diff --exit-code -- reports/agent-evaluation.md
       - name: Verify container startup and catalogue
         run: |
           docker compose up --build --wait --wait-timeout 60
