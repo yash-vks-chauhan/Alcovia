@@ -3,12 +3,14 @@
 import re
 from datetime import datetime, timedelta
 
-from .contracts import Move, ToolError
+from .contracts import LOCAL_DATETIME, UTC_OFFSET, Move, ToolError
 from .store import Store
 
 # F017 supersedes F002. F016 describes the winter break in local calendar days.
 NOTICE = timedelta(hours=12)
 MONTHLY_LIMIT = 3
+BREAK_START = (12, 30)
+BREAK_END = (1, 3)
 
 
 def start(row):
@@ -38,12 +40,12 @@ def matches(row, status, now):
 
 
 def requested_time(value, zone):
-    if not re.fullmatch(
-        r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt ][0-9]{2}:[0-9]{2}"
-        r"(?::[0-9]{2}(?:\.[0-9]+)?)?(?:[Zz]|[+-][0-9]{2}:[0-5][0-9])?",
-        value,
-    ):
-        raise ToolError("invalid_request", "Use an ISO date and time with a UTC offset.")
+    # Reject extra fractional digits before fromisoformat silently truncates the timestamp.
+    # Permit a missing offset here only to distinguish ambiguity from a bad date.
+    if not re.fullmatch(f"{LOCAL_DATETIME}(?:{UTC_OFFSET})?", value):
+        raise ToolError(
+            "invalid_request", "Use YYYY-MM-DDTHH:MM:SS with Z or an offset such as +05:30."
+        )
     try:
         result = datetime.fromisoformat(value.upper())
         if result.tzinfo is None:
@@ -72,7 +74,8 @@ def check_move(db: Store, row: dict, args: Move) -> datetime:
     except OverflowError:
         raise ToolError("invalid_request", "Choose an earlier date.") from None
     for instant in (new, end - timedelta(microseconds=1)):
-        if (instant.month, instant.day) >= (12, 30) or (instant.month, instant.day) <= (1, 3):
+        day = (instant.month, instant.day)
+        if day >= BREAK_START or day <= BREAK_END:
             raise ToolError("invalid_request", "No sessions during 30 December to 3 January IST.")
 
     for other in db.sessions.values():

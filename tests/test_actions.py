@@ -22,7 +22,7 @@ def test_change_is_visible_after_restart_and_reset_is_complete(client, call, jou
     before = schedule()
     changed = move(call)["data"]["session"]
     assert changed["start"] == SLOT and changed in schedule() and changed not in before
-    assert move(call)["ok"] is False
+    assert move(call)["error"]["code"] == "invalid_request"
     assert json.loads(journal.read_text())["timestamp"] == source("meta")["now"]
     with TestClient(create_app(journal)) as reopened:
         answer = reopened.post(
@@ -35,27 +35,63 @@ def test_change_is_visible_after_restart_and_reset_is_complete(client, call, jou
 
 
 @pytest.mark.parametrize(
-    "caller,session,slot",
+    "caller,session,slot,code",
     [
-        ("P002", "S006", SLOT),  # still marked scheduled, already happened
-        ("P008", "S007", SLOT),  # UTC start, only 90 minutes away
-        ("P005", "S009", SLOT),  # cancelled
-        ("ST001", "S013", SLOT),  # complete
-        ("ST001", "S001", "2026-12-26T15:30:00+05:30"),  # mentor starts at 16:00
-        ("P004", "S003", "2026-12-24T17:30:00+05:30"),  # student has another mentor
-        ("P014", "S005", "2026-12-21T21:59:59+05:30"),
-        ("P014", "S005", "2026-12-20T17:30:00+05:30"),
-        ("P014", "S005", "2026-12-29T23:30:00+05:30"),
-        ("P014", "S005", "2026-12-29T20:00:00Z"),  # Dec 30 IST
-        ("P014", "S005", "2027-01-03T17:30:00+05:30"),
-        ("P014", "S005", "2026-12-31T24:00:00Z"),
-        ("P014", "S005", "2026-12-28T16:00:00"),
-        ("P014", "S005", "tomorrow evening"),
+        ("P002", "S006", SLOT, "invalid_request"),  # scheduled flag, past time
+        ("P008", "S007", SLOT, "invalid_request"),  # only 90 minutes away
+        ("P005", "S009", SLOT, "invalid_request"),  # cancelled
+        ("ST001", "S013", SLOT, "invalid_request"),  # completed
+        ("P007", "S005", SLOT, "forbidden"),  # another family
+        ("ST013", "S061", SLOT, "forbidden"),  # paused enrolment
+        ("ST001", "S001", "2026-12-26T15:30:00+05:30", "invalid_request"),  # mentor busy
+        ("P004", "S003", "2026-12-24T17:30:00+05:30", "invalid_request"),  # student busy
+        ("P014", "S005", "2026-12-21T21:59:59+05:30", "invalid_request"),
+        ("P014", "S005", "2026-12-20T17:30:00+05:30", "invalid_request"),
+        ("P014", "S005", "2026-12-29T23:30:00+05:30", "invalid_request"),
+        ("P014", "S005", "2026-12-29T20:00:00Z", "invalid_request"),  # Dec 30 IST
+        ("P014", "S005", "2027-01-03T17:30:00+05:30", "invalid_request"),
+        ("P014", "S005", "2026-12-31T24:00:00Z", "invalid_request"),
+        ("P014", "S005", "2026-12-28T16:00:00", "needs_clarification"),
+        ("P014", "S005", "2027-02-29T16:00:00", "invalid_request"),
+        ("P014", "S005", "2027-02-29T16:00:00Z", "invalid_request"),
+        ("P014", "S005", "2026-12-28T16:00Z", "invalid_request"),
+        ("P014", "S005", "2026-12-28 16:00:00Z", "invalid_request"),
+        ("P014", "S005", "2026-12-28T16:00:00+05:60", "invalid_request"),
+        ("P014", "S005", "2026-12-28T16:00:00+24:00", "invalid_request"),
+        ("P014", "S005", "2026-12-29T23:15:00.0000001+05:30", "invalid_request"),
+        ("P014", "S005", "9999-12-31T23:59:00+05:30", "invalid_request"),  # end overflow
+        ("P014", "S005", "9999-12-31T23:59:00Z", "invalid_request"),  # IST overflow
+        ("P014", "S005", "tomorrow evening", "invalid_request"),
     ],
 )
-def test_rejected_moves_leave_no_trace(call, journal, caller, session, slot):
-    assert not move(call, caller, session, slot)["ok"]
-    assert not journal.exists()
+def test_rejected_moves_leave_no_trace(call, journal, caller, session, slot, code):
+    owner = next(row["student_id"] for row in source("sessions") if row["session_id"] == session)
+
+    def schedule():
+        return call("list_sessions", owner, student_id=owner)["data"]["sessions"]
+
+    # A refusal must preserve an existing log as well as the affected student's schedule.
+    assert call("log_feedback", "ST014", student_id="ST014", text="Keep this entry")["ok"]
+    before, saved = schedule(), journal.read_bytes()
+    assert move(call, caller, session, slot)["error"]["code"] == code
+    assert schedule() == before
+    assert journal.read_bytes() == saved
+
+    changed = move(call)["data"]["session"]
+    assert changed in call("list_sessions", "P014", student_id="ST014")["data"]["sessions"]
+    original, appended = journal.read_bytes().splitlines(keepends=True)
+    assert original == saved
+    assert json.loads(appended)["result"]["session"] == changed
+
+
+def test_winter_break_starts_at_midnight_with_microsecond_precision(call):
+    # A 45-minute booking may finish at midnight, but never one microsecond later.
+    too_late = move(call, slot="2026-12-29T17:45:00.000001Z")
+    assert too_late["error"]["code"] == "invalid_request"
+    valid = move(call, slot="2026-12-29t17:44:59.999999z")
+    assert valid["data"]["session"]["start"] == "2026-12-29T23:14:59.999999+05:30"
+    adjacent = move(call, slot="2026-12-29T17:45:00Z")
+    assert adjacent["data"]["session"]["start"] == "2026-12-29T23:15:00+05:30"
 
 
 def test_exact_notice_limit_and_timezone(call):
@@ -74,8 +110,12 @@ def test_existing_break_booking_can_move_out(call):
 def test_quota_follows_student_across_callers_and_reset(client, call, journal):
     for day, caller in [(23, "P006"), (24, "P007"), (25, "ST008")]:
         assert move(call, caller, "S044", f"2026-12-{day}T09:00:00+05:30")["ok"]
-    assert not move(call, "C01", "S044", SLOT)["ok"]
-    assert len(journal.read_text().splitlines()) == 3
+    before = call("list_sessions", "P006", student_id="ST008")
+    saved = journal.read_bytes()
+    assert len(saved.splitlines()) == 3
+    assert move(call, "C01", "S044", SLOT)["error"]["code"] == "invalid_request"
+    assert call("list_sessions", "P006", student_id="ST008") == before
+    assert journal.read_bytes() == saved
     assert move(call)["ok"]
     client.post("/reset")
     assert move(call, "P006", "S044", SLOT)["ok"]

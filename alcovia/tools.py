@@ -4,7 +4,7 @@ from datetime import date
 from inspect import cleandoc
 from uuid import uuid4
 
-from pydantic import ValidationError
+from pydantic import MISSING, ValidationError
 
 from . import faqs, schedule
 from .contracts import (
@@ -27,7 +27,7 @@ def list_students(db, call, args, scope):
     Resolve a name or discover which students the caller represents. A partial name can return
     several students. Ask which one before using an ID. An empty list means no visible match.
     """
-    query = " ".join((args.name or "").casefold().split())
+    query = "" if args.name is MISSING else " ".join(args.name.casefold().split())
     students = []
     for sid, row in db.students.items():
         if sid not in scope:
@@ -55,19 +55,28 @@ def get_roadmap(db, call, args, scope):
     plan = db.roadmaps.get(args.student_id)
     if plan is None:
         raise ToolError("not_found", "No roadmap is recorded for this student.")
-    return plan
+    # Project the published fields at every level, even if the upstream export grows.
+    goals = []
+    for goal in plan["goals"]:
+        milestones = [
+            {k: row[k] for k in ("milestone_id", "title", "status", "due_date")}
+            for row in goal["milestones"]
+        ]
+        goals.append({"goal_id": goal["goal_id"], "title": goal["title"], "milestones": milestones})
+    return {"student_id": args.student_id, "updated_at": plan["updated_at"], "goals": goals}
 
 
 def list_sessions(db, call, args, scope):
     """
-    Find a student's sessions in time order. Use upcoming for the next session or before moving
-    one. Omit status to include cancellations. Times are in IST. A null summary means no
-    shareable summary.
+    Find the next session with upcoming. Omit status to include cancellations. Trust start
+    times over stale scheduled labels. A null summary means no shareable notes. If an existing
+    booking falls in the winter break, verify with the coach before confirming attendance.
     """
+    status = None if args.status is MISSING else args.status
     rows = [
         row
         for row in db.sessions.values()
-        if row["student_id"] == args.student_id and schedule.matches(row, args.status, db.now)
+        if row["student_id"] == args.student_id and schedule.matches(row, status, db.now)
     ]
     return {
         "sessions": [
@@ -82,8 +91,8 @@ def get_progress(db, call, args, scope):
     results mean no entries in that period. Do not infer that the student made no progress.
     """
     try:
-        first = date.fromisoformat(args.start) if args.start else date.min
-        last = date.fromisoformat(args.end) if args.end else date.max
+        first = date.fromisoformat(args.start) if args.start is not MISSING else date.min
+        last = date.fromisoformat(args.end) if args.end is not MISSING else date.max
     except ValueError:
         raise ToolError(
             "invalid_request", "Use real calendar dates in YYYY-MM-DD format."
@@ -109,9 +118,9 @@ def search_faqs(db, call, args, scope):
 
 def reschedule_session(db, call, args, scope):
     """
-    Move one upcoming session only when the caller has chosen the session and a new time. Use
-    list_sessions first. This changes the schedule. On a conflict ask for another time, and
-    never retry a successful move.
+    Move one active student's upcoming session only after the caller chooses a session from
+    list_sessions and an explicit time. Ask for a different time on conflict. A retry can
+    return an old receipt. Reread list_sessions before confirming the current booking.
     """
     row = db.sessions[args.session_id]
     when = schedule.check_move(db, row, args)
@@ -160,15 +169,33 @@ ERROR_GUIDANCE = (
 )
 
 
-def catalogue():
-    return [
-        {
-            "name": name,
-            "description": cleandoc(handler.__doc__).replace("\n", " ") + " " + ERROR_GUIDANCE,
-            "parameters": model.model_json_schema(),
-        }
-        for name, (model, handler) in TOOLS.items()
-    ]
+def catalogue(db: Store):
+    clock = f"Now is {db.now.isoformat()} (IST)."
+    hours = schedule.NOTICE.total_seconds() / 3600
+    start, end = schedule.BREAK_START, schedule.BREAK_END
+    winter = f"{start[0]:02}-{start[1]:02} through {end[0]:02}-{end[1]:02} (MM-DD)"
+    policy = (
+        f"Both starts require {hours:g} hours' notice. At most {schedule.MONTHLY_LIMIT} moves "
+        f"per student in the request month. No overlaps or moves into {winter}."
+    )
+    hints = {
+        "get_progress": clock,
+        "list_sessions": f"{clock} Winter break runs {winter}.",
+        "reschedule_session": f"{clock} {policy}",
+    }
+    specs = []
+    for name, (model, handler) in TOOLS.items():
+        description = cleandoc(handler.__doc__).replace("\n", " ")
+        if name in hints:
+            description += " " + hints[name]
+        specs.append(
+            {
+                "name": name,
+                "description": description + " " + ERROR_GUIDANCE,
+                "parameters": model.model_json_schema(),
+            }
+        )
+    return specs
 
 
 def invoke(db: Store, name: str, call: Call, key: str | None = None):

@@ -1,15 +1,24 @@
 """Read-only source data with a replayable journal for the three action tools."""
 
 import json
+import logging
+import os
 from collections import Counter, defaultdict
 from datetime import date, datetime
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from threading import Lock
 from zoneinfo import ZoneInfo
 
 from .contracts import Call, ToolError
 
 DATA = Path(__file__).resolve().parent.parent / "data"
+logger = logging.getLogger(__name__)
+RECEIPTS = {
+    "reschedule_session": "session",
+    "log_feedback": "feedback",
+    "escalate_to_coach": "task",
+}
 
 
 def source(name):
@@ -66,9 +75,41 @@ class Store:
         self.moves = Counter()
         self.receipts = {}
         if log.exists():
-            with log.open(encoding="utf-8") as entries:
-                for line in entries:
-                    self._apply(json.loads(line))
+            self._replay()
+
+    def _replay(self):
+        # Byte offsets still work when a write stopped in the middle of a UTF-8 character.
+        with self.log.open("r+b") as entries:
+            for number, line in enumerate(entries, 1):
+                try:
+                    event = json.loads(line.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    if entries.read(1):
+                        raise ValueError(f"Corrupt action log at line {number}") from None
+                    # Save the original bytes before touching the journal. If backup fails,
+                    # leave the entire file intact and let startup fail.
+                    with NamedTemporaryFile(
+                        dir=self.log.parent, prefix=self.log.name + ".damaged-", delete=False
+                    ) as backup:
+                        backup.write(line)
+                        backup.flush()
+                        os.fsync(backup.fileno())
+                    entries.truncate(entries.tell() - len(line))
+                    logger.warning("Saved damaged action log line %d to %s", number, backup.name)
+                    return
+
+                try:
+                    # Complete JSON with an unknown action or a missing receipt is not a
+                    # torn write. Stop rather than replaying an incomplete history.
+                    receipt = RECEIPTS[event["tool"]]
+                    if not isinstance(event["result"][receipt], dict):
+                        raise TypeError
+                    self._apply(event)
+                except (KeyError, TypeError, ValueError):
+                    raise ValueError(f"Invalid action record at line {number}") from None
+                if not line.endswith(b"\n"):
+                    # The receipt was complete. Keep it separate from the next append.
+                    entries.write(b"\n")
 
     def scope(self, call: Call) -> set[str]:
         ids = self.access.get((call.role, call.caller_id))

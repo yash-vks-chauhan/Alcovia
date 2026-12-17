@@ -9,3 +9,6 @@ actions_log.jsonl
 *.egg-info/
 build/
 dist/
+actions_log.jsonl.damaged-*
+coverage.xml
+htmlcov/

@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.115,<1",
-  "pydantic>=2.10,<3",
+  "pydantic>=2.14,<3",
   "tzdata>=2024.1",
   "uvicorn>=0.34,<1",
 ]
@@ -13,6 +13,8 @@ dependencies = [
 dev = [
   "httpx2>=2,<3",
   "pytest>=8,<10",
+  "pytest-cov>=6,<9",
+  "rfc3339-validator>=0.1.4,<1",
   "jsonschema>=4.22,<5",
   "ruff>=0.12,<1",
 ]
@@ -27,3 +29,11 @@ default = true
 
 [tool.ruff]
 line-length = 100
+
+[tool.coverage.run]
+branch = true
+source = ["alcovia"]
+
+[tool.coverage.report]
+show_missing = true
+precision = 1

@@ -1,6 +1,7 @@
 from copy import deepcopy
 
 import pytest
+from jsonschema import Draft202012Validator, FormatChecker
 
 from alcovia.store import source
 
@@ -74,3 +75,78 @@ def test_interactive_docs_offer_the_matching_request_for_each_tool(client):
     assert set(path["schema"]["enum"]) == set(examples)
     for sample in source("sample_calls"):
         assert examples[sample["tool"]]["value"] == sample["request"]
+
+
+@pytest.mark.parametrize(
+    "name,args,code",
+    [
+        ("list_students", {"name": None}, "invalid_request"),
+        ("list_students", {"name": "   "}, "invalid_request"),
+        ("list_sessions", {"student_id": "ST001", "status": None}, "invalid_request"),
+        ("list_sessions", {"student_id": "ST001", "status": "cancelled"}, "invalid_request"),
+        ("get_progress", {"student_id": "ST001", "from": "2026-02-29"}, "invalid_request"),
+        ("get_progress", {"student_id": "ST001", "to": None}, "invalid_request"),
+        ("get_roadmap", {}, "needs_clarification"),
+        ("search_faqs", {"query": "\t"}, "invalid_request"),
+        (
+            "reschedule_session",
+            {"session_id": "S001", "new_datetime": "2026-12-25T17:00:00"},
+            "needs_clarification",
+        ),
+        (
+            "reschedule_session",
+            {"session_id": "S001", "new_datetime": "2026-12-25T17:00:00.1234567Z"},
+            "invalid_request",
+        ),
+        (
+            "escalate_to_coach",
+            {"student_id": "ST001", "reason": "help", "summary": " "},
+            "invalid_request",
+        ),
+        ("log_feedback", {"student_id": "ST001", "text": "  "}, "invalid_request"),
+    ],
+)
+def test_schema_and_service_reject_invalid_inputs(client, call, journal, name, args, code):
+    tools = {tool["name"]: tool for tool in client.get("/tools").json()}
+    schema = tools[name]["parameters"]
+    validator = Draft202012Validator(schema, format_checker=FormatChecker())
+    assert not validator.is_valid(args)
+    assert call(name, "P001", **args)["error"]["code"] == code
+    assert not journal.exists()
+
+
+def test_optional_filters_can_be_omitted(client, call):
+    schemas = {t["name"]: t["parameters"] for t in client.get("/tools").json()}
+    for name in ["list_students", "list_sessions", "get_progress"]:
+        args = {} if name == "list_students" else {"student_id": "ST001"}
+        Draft202012Validator(schemas[name]).validate(args)
+        assert call(name, "P001", **args)["ok"]
+
+
+def test_catalogue_supplies_clock_policy_and_retry_context(client):
+    descriptions = {row["name"]: row["description"] for row in client.get("/tools").json()}
+    for tool in ["list_sessions", "reschedule_session", "get_progress"]:
+        assert source("meta")["now"] in descriptions[tool]
+    move = descriptions["reschedule_session"]
+    for term in ("12 hours", "3 moves", "12-30", "01-03", "receipt", "list_sessions"):
+        assert term in move
+    assert "stale" in descriptions["list_sessions"]
+
+
+def test_openapi_documents_real_success_and_refusal_envelopes(client):
+    spec = client.get("/openapi.json").json()
+    op = spec["paths"]["/tools/{tool_name}"]["post"]
+    responses = op["responses"]
+    assert "422" not in responses
+    content = responses["200"]["content"]["application/json"]
+    assert {item["$ref"].split("/")[-1] for item in content["schema"]["anyOf"]} == {
+        "Success",
+        "Refusal",
+    }
+    examples = content["examples"]
+    for row in source("sample_calls"):
+        assert examples[row["tool"]]["value"] == row["response"]
+    assert examples["refusal"]["value"]["error"]["code"] == "forbidden"
+    storage = responses["503"]["content"]["application/json"]
+    assert storage["schema"]["$ref"].endswith("/Refusal")
+    assert storage["example"]["ok"] is False

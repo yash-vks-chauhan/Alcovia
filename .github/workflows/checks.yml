@@ -17,7 +17,8 @@ jobs:
       - run: uv sync --locked
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
-      - run: uv run --locked pytest -q
+      - name: Test all tools and report statement and branch coverage
+        run: uv run --locked pytest -q --cov --cov-report=term-missing --cov-report=xml
       - name: Verify container startup and catalogue
         run: |
           docker compose up --build --wait --wait-timeout 60

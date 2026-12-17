@@ -2,9 +2,15 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import MISSING, BaseModel, ConfigDict, Field, StringConstraints
 
-Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+# Omitted filters are allowed. JSON null and blank strings are never valid inputs.
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, pattern=r"\S")]
+LOCAL_DATETIME = (
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt](?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]"
+    r"(?:\.[0-9]{1,6})?"
+)
+UTC_OFFSET = r"(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])"
 Day = Annotated[
     str, Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$", json_schema_extra={"format": "date"})
 ]
@@ -29,7 +35,7 @@ class Call(StrictModel):
 
 
 class Lookup(StrictModel):
-    name: Text | None = Field(None, description="Optional partial or full student name.")
+    name: Text | MISSING = Field(MISSING, description="Optional partial or full student name.")
 
 
 class Student(StrictModel):
@@ -39,14 +45,18 @@ class Student(StrictModel):
 
 
 class Sessions(Student):
-    status: Literal["upcoming", "past"] | None = Field(
-        None, description="Omit for the full history and schedule."
+    status: Literal["upcoming", "past"] | MISSING = Field(
+        MISSING, description="Omit for the full history and schedule."
     )
 
 
 class Progress(Student):
-    start: Day | None = Field(None, alias="from", description="First date, inclusive (YYYY-MM-DD).")
-    end: Day | None = Field(None, alias="to", description="Last date, inclusive (YYYY-MM-DD).")
+    start: Day | MISSING = Field(
+        MISSING, alias="from", description="First date, inclusive (YYYY-MM-DD)."
+    )
+    end: Day | MISSING = Field(
+        MISSING, alias="to", description="Last date, inclusive (YYYY-MM-DD)."
+    )
 
 
 class Search(StrictModel):
@@ -55,9 +65,10 @@ class Search(StrictModel):
 
 class Move(StrictModel):
     session_id: Text = Field(description="Exact upcoming session ID from list_sessions.")
-    new_datetime: Text = Field(
-        description="Requested start as ISO 8601 with offset, e.g. 2026-12-28T17:30:00+05:30.",
-        json_schema_extra={"format": "date-time"},
+    new_datetime: str = Field(
+        description="Requested local start with seconds and explicit offset, e.g. 2026-12-28T17:30:00+05:30.",
+        # Keep missing offsets distinguishable from invalid dates in schedule.requested_time.
+        json_schema_extra={"format": "date-time", "pattern": f"^{LOCAL_DATETIME}{UTC_OFFSET}$"},
     )
 
 
@@ -68,3 +79,24 @@ class Escalation(Student):
 
 class Feedback(Student):
     text: Text = Field(description="Feedback or complaint in the caller’s own words.")
+
+
+class Success(StrictModel):
+    ok: Literal[True]
+    data: dict
+
+
+class Problem(StrictModel):
+    code: Literal["forbidden", "not_found", "invalid_request", "needs_clarification"]
+    message: str
+
+
+class Refusal(StrictModel):
+    ok: Literal[False]
+    error: Problem
+
+
+class ToolSpec(StrictModel):
+    name: str
+    description: str
+    parameters: dict

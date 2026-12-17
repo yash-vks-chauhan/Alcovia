@@ -27,6 +27,35 @@ def test_retry_returns_the_original_receipt_even_after_restart(client, journal, 
     assert len(journal.read_text().splitlines()) == 1
 
 
+def test_retrying_an_older_move_returns_its_receipt_without_undoing_the_latest(client, journal):
+    caller = {"caller_id": "P014", "role": "parent"}
+
+    def move(api, when, key):
+        args = {"session_id": "S005", "new_datetime": when}
+        return api.post(
+            "/tools/reschedule_session",
+            json={**caller, "args": args},
+            headers={"Idempotency-Key": key},
+        ).json()["data"]["session"]
+
+    first = "2026-12-28T17:30:00+05:30"
+    second = "2026-12-28T18:30:00+05:30"
+    a = move(client, first, "A")
+    b = move(client, second, "B")
+    assert a["start"] == first and b["start"] == second
+
+    def check_retry(api):
+        assert move(api, first, "A") == a
+        request = {**caller, "args": {"student_id": "ST014", "status": "upcoming"}}
+        rows = api.post("/tools/list_sessions", json=request).json()["data"]["sessions"]
+        assert [row for row in rows if row["session_id"] == "S005"] == [b]
+        assert len(journal.read_text().splitlines()) == 2
+
+    check_retry(client)
+    with TestClient(create_app(journal)) as reopened:
+        check_retry(reopened)
+
+
 def test_key_is_scoped_to_identity_and_cleared_on_reset(client, journal):
     def feedback(caller, text):
         return client.post(

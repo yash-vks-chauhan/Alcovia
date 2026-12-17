@@ -81,3 +81,26 @@ def test_only_family_safe_session_fields(call):
                 assert row["session_id"] not in checked
                 checked.add(row["session_id"])
     assert checked == set(originals)
+
+
+def test_new_roadmap_fields_never_reach_a_family(monkeypatch, journal):
+    from fastapi.testclient import TestClient
+
+    from alcovia import store
+    from alcovia.main import create_app
+
+    def add_notes(name):
+        rows = source(name)
+        if name == "roadmaps":
+            goal = rows[0]["goals"][0]
+            for record in (rows[0], goal, goal["milestones"][0]):
+                record["internal_note"] = "Private coach comment"
+        return rows
+
+    monkeypatch.setattr(store, "source", add_notes)
+    with TestClient(create_app(journal)) as api:
+        r = api.post(
+            "/tools/get_roadmap",
+            json={"caller_id": "P001", "role": "parent", "args": {"student_id": "ST001"}},
+        )
+        assert r.json()["data"] == source("roadmaps")[0]

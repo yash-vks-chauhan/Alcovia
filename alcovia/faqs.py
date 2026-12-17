@@ -4,31 +4,75 @@ import re
 
 from .contracts import ToolError
 
-# Match the intent of a question, not incidental words like "session" or "coach".
-# Each pattern applies to both stored questions and user paraphrases.
-TOPICS = {
-    "overview": r"^what (?:is|s) (?:the )?alcovia(?: program(?:me)?)?$|age (?:range|group|limit)|who (?:can join|is eligible)",
-    "reschedule": r"reschedul\w*|rebook\w*|(?:move|shift|postpone)\b.*(?:sessions?|class)|change .*\b(?:time|slot|date)\b|notice period",
-    "refund": r"refund\w*|money back",
-    "duration": r"how long.*(?:session|check in)\w*|session (?:duration|length)|how many minutes.*session|duration of .*session",
-    "absence": r"miss(?:ed|ing|es)?\b.*session\w*|no show",
-    "contact": r"(?:contact|reach|message|speak to|talk to)\b.*coach|coach repl\w*",
-    "reports": r"(?:progress|monthly|parent) reports?|parents?\b.*(?:updates?|reports?|progress)",
-    "download": r"(?:download|install)\w*.*app|app (?:link|download)",
-    "workshops": r"^workshops?$|(?:when|time|schedule|often|days?)\b.*workshops?|workshops? (?:held|times?|timings?|schedule|date\w*|days?)",
-    "mentor": r"(?:switch|change|replace)\b.*mentors?|(?:different|new) mentor",
-    "pause": r"paus\w*|put .*on hold|exam break|take a break",
-    "roadmap": r"road ?maps?",
-    "progress": r"progress\b.*(?:track\w*|measur\w*)|(?:track\w*|measur\w*)\b.*progress",
-    "payment": r"payment (?:methods?|options?|modes?)|how (?:to|(?:can|do) (?:i|we)) pay|instal+ments?|upi|credit cards?",
-    "sibling": r"siblings? (?:discounts?|offers?)|second child|family discount|discount\w*\b.*siblings?|^discounts?$",
-    "break": r"winter break|winter holidays?|year end break",
-    "privacy": r"(?:student )?data (?:protect\w*|privacy|safe\w*)|privacy|who (?:can see|can access|has access)",
-    "retention": r"retention|renewal discounts?|discount\b.*(?:renewal|coach)",
-    "escalation": r"escalation\w*|sla",
-    "support": r"support hours|whatsapp\b.*(?:hours|time|open|available)|support\b.*(?:open|available)",
-    "certificate": r"certificat\w*|portfolio",
-    "university": r"universit\w*|college\w*|admissions?",
+# Each rule requires both a subject and a fact covered by its answer. Apply the
+# same rules to the catalogue questions and paraphrases, never to hidden answers.
+# Keeping these independent allows two genuine questions to trigger clarification.
+RULES = {
+    "programme": (
+        r"alcovia|program(?:me)?|ages?|how old|who (?:can join|is eligible)",
+        (
+            r"^what (?:is|s) (?:the )?alcovia(?: program(?:me)?)?$|age (?:range|group|limit)|ages|how old|who is eligible|"
+            r"who can join|how long (?:is|does) (?:the )?(?:alcovia )?program(?:me)?|"
+            r"program(?:me)? (?:length|duration|last)|year long"
+        ),
+    ),
+    "duration": (
+        r"sessions?|check ins?",
+        r"how long (?:is|are|does|do|will)(?! (?:i|we|you) )|duration|length|how many minutes",
+    ),
+    "absence": (r"sessions?", r"miss(?:ed|ing|es)?|skip\w*|no show"),
+    "contact": (r"coach(?:es)?", r"contact|reach|message|speak to|talk to|repl\w+|respond\w*"),
+    "reports": (r"parents?|progress|monthly", r"reports?|reported|updates?|shared with parents?"),
+    "download": (r"app", r"download\w*|install\w*|link"),
+    "workshops": (
+        r"workshops?",
+        r"^workshops?$|when|time\w*|timings?|schedule|often|days?|saturdays?|held",
+    ),
+    "mentor": (
+        r"mentors?(?! (?:sessions?|appointments?|meetings?|s ))",
+        r"change|switch|replace|different|new",
+    ),
+    "pause": (r"paus\w*|break|on hold", r"paus\w*|on hold|exams?|travel|take a break"),
+    "roadmap": (
+        r"road ?maps?",
+        r"^road ?maps?$|what (?:is|s) (?:a|the)|include|contain|mean|explain|definition",
+    ),
+    "progress": (r"progress", r"track\w*|measur\w*|monitor\w*"),
+    "payment": (
+        r"payments?|pay|upi|net ?banking|cards?|instal+ments?",
+        (
+            r"methods?|options?|modes?|types?|how (?:to|(?:can|do) (?:i|we)) pay|quarterly|in full|"
+            r"instal+ments?|upi|net ?banking|(?:credit|debit) cards?|(?:by|with|accept|use|using) (?:a )?cards?|cards? accepted"
+        ),
+    ),
+    "sibling": (r"siblings?|second child|family|^discounts?$", r"discounts?|offers?|second child"),
+    "break": (r"winter|year end", r"break|holidays?"),
+    "reschedule": (
+        r"sessions?|appointments?|class|reschedul\w*(?: policy| rules?| limit| (?:per|a|each) month)?$",
+        r"reschedul\w*|rebook\w*|mov(?:e|ed|ing)|shift\w*|postpone\w*|change .*\b(?:time|slot|date)\b|notice",
+    ),
+    "refund": (
+        r"refunds?|money back",
+        (
+            r"refunds|^refund$|refund (?:policy|window|period|rules?|deadline|request)|eligible|"
+            r"money back|(?:get|request|offer|there) a refund|when can|how many days"
+        ),
+    ),
+    "privacy": (r"data|privacy|records|progress", r"protect\w*|privacy|safe\w*|access|see|visible"),
+    "retention": (r"retention|renewals?|coach(?:es)?", r"discounts?|off renewal"),
+    "escalation": (
+        r"escalations?|sla",
+        r"^escalations?$|sla|acknowledg\w*|resolv\w*|how (?:long|soon)|response time",
+    ),
+    "support": (r"support|whatsapp", r"hours|open\w*|clos\w*|available|timings?|when|what time"),
+    "certificate": (
+        r"certificates?|portfolio",
+        r"^certificates?$|get|receive|earn|provide|offered|given",
+    ),
+    "university": (
+        r"universit\w*|college\w*",
+        r"help|support|assist\w*|write|submit|^(?:college|university) applications?$",
+    ),
 }
 
 
@@ -37,12 +81,23 @@ def normalize(text):
 
 
 def topics(text):
-    found = {
-        name for name, pattern in TOPICS.items() if re.search(r"\b(?:" + pattern + r")\b", text)
-    }
-    # "Change my mentor session time" is a move, not a request for a new mentor.
-    if "reschedule" in found:
-        found -= {"mentor", "duration"}
+    def has(pattern):
+        return re.search(r"\b(?:" + pattern + r")\b", text)
+
+    # Prices, personal transactions and direct contact details are
+    # not covered, even if the query also names an otherwise supported topic.
+    if has(
+        r"price\w*|cost\w*|(?:application|certificate|workshop) fees?|status|balance|transactions?|my refund|"
+        r"upi id|scholarships?|tuition|processing|to process|password|date of birth|email address|phone number"
+    ):
+        return set()
+    found = {name for name, (subject, fact) in RULES.items() if has(subject) and has(fact)}
+    if has(r"refunds? (?:policy )?(?:on|for|of) (?!the program|my program|program|joining)"):
+        found.discard("refund")
+    if has(r"my certificate|replacement|reissue|workshops?|internships?|birth certificate"):
+        found.discard("certificate")
+    if has(r"emi|payment|instal+ments?|loan|video|music|timer"):
+        found.discard("pause")
     return found
 
 
