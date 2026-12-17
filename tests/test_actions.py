@@ -1,0 +1,108 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from alcovia.main import create_app
+from alcovia.store import source
+
+SLOT = "2026-12-28T17:30:00+05:30"
+
+
+def move(call, caller="P014", session="S005", slot=SLOT):
+    return call("reschedule_session", caller, session_id=session, new_datetime=slot)
+
+
+def test_change_is_visible_after_restart_and_reset_is_complete(client, call, journal):
+    def schedule():
+        return call("list_sessions", "ST014", student_id="ST014", status="upcoming")["data"][
+            "sessions"
+        ]
+
+    before = schedule()
+    changed = move(call)["data"]["session"]
+    assert changed["start"] == SLOT and changed in schedule() and changed not in before
+    assert move(call)["ok"] is False
+    assert json.loads(journal.read_text())["timestamp"] == source("meta")["now"]
+    with TestClient(create_app(journal)) as reopened:
+        answer = reopened.post(
+            "/tools/list_sessions",
+            json={"caller_id": "P014", "role": "parent", "args": {"student_id": "ST014"}},
+        )
+        assert changed in answer.json()["data"]["sessions"]
+    assert client.post("/reset").json()["ok"] is True
+    assert schedule() == before and journal.read_text() == ""
+
+
+@pytest.mark.parametrize(
+    "caller,session,slot",
+    [
+        ("P002", "S006", SLOT),  # still marked scheduled, already happened
+        ("P008", "S007", SLOT),  # UTC start, only 90 minutes away
+        ("P005", "S009", SLOT),  # cancelled
+        ("ST001", "S013", SLOT),  # complete
+        ("ST001", "S001", "2026-12-26T15:30:00+05:30"),  # mentor starts at 16:00
+        ("P004", "S003", "2026-12-24T17:30:00+05:30"),  # student has another mentor
+        ("P014", "S005", "2026-12-21T21:59:59+05:30"),
+        ("P014", "S005", "2026-12-20T17:30:00+05:30"),
+        ("P014", "S005", "2026-12-29T23:30:00+05:30"),
+        ("P014", "S005", "2026-12-29T20:00:00Z"),  # Dec 30 IST
+        ("P014", "S005", "2027-01-03T17:30:00+05:30"),
+        ("P014", "S005", "2026-12-31T24:00:00Z"),
+        ("P014", "S005", "2026-12-28T16:00:00"),
+        ("P014", "S005", "tomorrow evening"),
+    ],
+)
+def test_rejected_moves_leave_no_trace(call, journal, caller, session, slot):
+    assert not move(call, caller, session, slot)["ok"]
+    assert not journal.exists()
+
+
+def test_exact_notice_limit_and_timezone(call):
+    response = move(call, slot="2026-12-21T16:30:00Z")
+    assert response["data"]["session"]["start"] == "2026-12-21T22:00:00+05:30"
+
+
+def test_existing_break_booking_can_move_out(call):
+    sessions = call("list_sessions", "P015", student_id="ST015", status="upcoming")["data"][
+        "sessions"
+    ]
+    assert sessions[0]["session_id"] == "S068"
+    assert move(call, "P015", "S068", "2027-01-04T16:30:00+05:30")["ok"]
+
+
+def test_quota_follows_student_across_callers_and_reset(client, call, journal):
+    for day, caller in [(23, "P006"), (24, "P007"), (25, "ST008")]:
+        assert move(call, caller, "S044", f"2026-12-{day}T09:00:00+05:30")["ok"]
+    assert not move(call, "C01", "S044", SLOT)["ok"]
+    assert len(journal.read_text().splitlines()) == 3
+    assert move(call)["ok"]
+    client.post("/reset")
+    assert move(call, "P006", "S044", SLOT)["ok"]
+
+
+def test_task_and_feedback_are_independent_receipts(call, journal):
+    task = call(
+        "escalate_to_coach",
+        "P004",
+        student_id="ST006",
+        reason="timing",
+        summary="Need a later start",
+    )["data"]["task"]
+    assert task["coach_id"] == "C02"
+    ids = [
+        call("log_feedback", "P004", student_id="ST005", text=text)["data"]["feedback"][
+            "feedback_id"
+        ]
+        for text in ("First note", "Another note\nwith a line break")
+    ]
+    assert len(set(ids)) == 2
+    events = [json.loads(line) for line in journal.read_text().splitlines()]
+    assert [event["tool"] for event in events] == [
+        "escalate_to_coach",
+        "log_feedback",
+        "log_feedback",
+    ]
+    assert events[0]["task_id"] == task["task_id"]
+    assert events[0]["args"]["summary"] == "Need a later start"
+    assert [event["feedback_id"] for event in events[1:]] == ids
