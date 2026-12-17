@@ -2,8 +2,8 @@ FROM python:3.12-slim
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY pyproject.toml uv.lock ./
-RUN pip install --no-cache-dir uv==0.13.10 \
-    && uv sync --locked --no-dev --no-cache \
+RUN pip install --timeout 120 --no-cache-dir uv==0.13.10
+RUN UV_HTTP_TIMEOUT=120 uv sync --locked --no-dev --no-cache \
     && touch actions_log.jsonl && chown 10001:10001 actions_log.jsonl
 COPY alcovia/ ./alcovia/
 COPY data/ ./data/
