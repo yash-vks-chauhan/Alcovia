@@ -10,11 +10,14 @@ const noise = /* glsl */`
 
 // The whole scene can dissolve into daylight (uDay), the far distance first.
 const daylight = /* glsl */`
-  uniform float uTime, uDay; uniform vec3 uFog, uPaper;
+  uniform float uTime, uDay, uStock; uniform vec3 uFog, uPaper;
   vec3 finish(vec3 c, float far) {
     float w = clamp(uDay * 1.7 - (1. - far) * .7, 0., 1.);
-    c = mix(c, uPaper, w * w * (3. - 2. * w));
-    return c + (hash(gl_FragCoord.xy + fract(uTime)) - .5) / 90.;      // fine grain, so dark gradients never band
+    w = w * w * (3. - 2. * w);
+    c = mix(c, uPaper, w);
+    c += (hash(gl_FragCoord.xy + fract(uTime)) - .5) / 90.;            // fine grain, so dark gradients never band
+    // By night the picture is on film: coarser grain that never sits still, heaviest while the opening is held (uStock).
+    return c + (hash(floor(gl_FragCoord.xy / 1.4) + fract(uTime * 7.31) * vec2(311., 173.)) - .5) * uStock * (1. - w);
   }`;
 
 export const ground = {
@@ -31,7 +34,7 @@ export const ground = {
   fragment: /* glsl */`
     precision highp float; ${noise} ${daylight}
     uniform sampler2D uLightA, uLightB, uSnowA, uSnowB, uGrain;
-    uniform float uReveal, uHaze, uClose; uniform vec3 uCursor;
+    uniform float uReveal, uSurvey, uHaze, uClose; uniform vec3 uCursor;
     varying vec3 vPlace; varying vec2 vWalkA, vWalkB, vMap, vSlope; varying float vFar, vTurn;
 
     float relief(vec3 p, vec3 w) { return texture2D(uGrain, p.zy).r * w.x + texture2D(uGrain, p.xz).r * w.y + texture2D(uGrain, p.xy).r * w.z; }
@@ -63,7 +66,8 @@ export const ground = {
       c = mix(c, vec3(.94, .96, .98), lines * hand * .62 * (1. - smoothstep(.45, .8, light)));
       c *= 1. - lines * hand * .40 * smoothstep(.45, .8, light);
       if (uReveal < 1.) {
-        vec3 draft = vec3(.035, .039, .042) + lines * vec3(.50, .53, .55) * (.4 + .6 * smoothstep(0., 4.5, vPlace.y)) + light * .09;
+        float drawn = lines * (.4 + .6 * smoothstep(0., 4.5, vPlace.y));
+        vec3 draft = vec3(.035, .039, .042) + drawn * vec3(.50, .53, .55) + light * .09 + drawn * hand * .34;
         float edge = uReveal * 8.6 - 1. - (fbm(vPlace.xz * 2.4) - .5) * 1.2;
         c = mix(draft, c, smoothstep(edge + .14, edge - .14, vPlace.y));
         c += exp(-pow((vPlace.y - edge) / .07, 2.)) * .45;
@@ -73,7 +77,13 @@ export const ground = {
       float rim = smoothstep(8.8, 11.8, max(abs(vPlace.x), abs(vPlace.z)));
       float mist = (1. - smoothstep(.1, 1.7, vPlace.y)) * smoothstep(6., 18., vFar) * .5;
       float fog = clamp(max(max(far, rim), mist), 0., 1.);
-      gl_FragColor = vec4(finish(mix(c, uFog, fog), fog), 1.);
+      c = mix(c, uFog, fog);
+      // Before the map there is only a shape against the stars. The survey climbs from the valley with a faint line of light (uSurvey).
+      if (uSurvey < 1.) {
+        float high = vPlace.y + (fbm(vPlace.xz * 2.4) - .5) * 1.2, top = uSurvey * 9.8 - 1.7, seen = smoothstep(top + .3, top - .3, high);
+        c = mix(mix(vec3(.040, .044, .048), min(c, vec3(.068)), .8), c, seen) + exp(-pow((high - top) / .12, 2.)) * .16 * (1. - fog);
+      }
+      gl_FragColor = vec4(finish(c, fog), 1.);
     }`,
 };
 

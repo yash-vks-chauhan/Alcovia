@@ -8,7 +8,7 @@ const none = () => {};
 export class Still {
   constructor({ small }) {
     Object.assign(this, {
-      still: true, small, look: none, jump: none, level: none, resize: none, wake: none, sleep: none, point: none, climb: none, favour: none, clear: none,
+      still: true, small, look: none, jump: none, level: none, resize: none, wake: none, sleep: none, point: none, climb: none, favour: none, clear: none, film: none,
       orbit: {}, pace: 1,
     });
     document.body.classList.add('still');

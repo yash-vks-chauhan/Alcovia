@@ -117,6 +117,9 @@ a.w, .w.mark { display: inline; white-space: normal; }
 @keyframes appear { to { opacity: 1; } }
 #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.1s; }
 #stage.ready canvas { opacity: 1; }
+/* A lens: a little darker towards the corners at night, and much more so while the opening is held. */
+.lens { --lens: .258; position: absolute; inset: 0; pointer-events: none; opacity: calc(var(--lens) * var(--shade, 1)); background: radial-gradient(74.55% 82% at 50% 50%, transparent 34.1%, rgb(0 0 0 / .027) 42.4%, rgb(0 0 0 / .097) 50.6%, rgb(0 0 0 / .196) 58.8%, rgb(0 0 0 / .31) 67.1%, rgb(0 0 0 / .424) 75.3%, rgb(0 0 0 / .523) 83.5%, rgb(0 0 0 / .593) 91.8%, rgb(0 0 0 / .62)); }
+.on-app .lens { --lens: 0; }
 .shade { position: absolute; inset: 0; pointer-events: none; opacity: var(--shade, 1); background: linear-gradient(to top, rgb(11 12 13 / .72), transparent 44%); }
 .on-app .shade { opacity: 1; background: linear-gradient(90deg, rgb(11 12 13 / .92), rgb(11 12 13 / .7) 32%, transparent 60%); }
 .on-app #stage { cursor: grab; }
@@ -157,6 +160,8 @@ button.pin.on i, button.pin.on:not(.quiet) span { pointer-events: auto; }
 #bar > * { pointer-events: auto; }
 #bar::before { content: ""; position: absolute; z-index: -1; inset: 0 0 -28px; pointer-events: none; background: linear-gradient(rgb(11 12 13 / .6), transparent); transition: opacity .4s; }
 .wordmark { display: inline-flex; align-items: center; min-height: 44px; font-size: 20px; font-weight: 600; font-stretch: 118%; letter-spacing: -.032em; text-decoration: none; }
+.wm { display: inline-block; line-height: 1.05; white-space: nowrap; }      /* letter by letter, so the opening's title can land on it exactly */
+.wm span { display: inline-block; }
 #bar nav { display: flex; align-items: center; gap: clamp(18px, 2.2vw, 32px); font-size: 15px; }
 .plain { display: inline-flex; align-items: center; text-decoration: none; opacity: .8; transition: opacity .25s; }
 .plain:hover { opacity: 1; }
@@ -384,6 +389,37 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4p
 
 /* ------------------------------------------------------------ smaller screens */
 
+/* ------------------------------------------------------------ the opening
+   A held black, the mark drawn as a route while the count runs, the range surveyed as a map, then the map becomes the mountain.
+   ui/splash.js keeps the time. Until it takes over nothing of the page shows; if it never does, the page fades in by itself. */
+
+html:not([data-splash="off"], [data-splash="done"]), html:not([data-splash="off"], [data-splash="done"]) body, html:not([data-splash="off"], [data-splash="done"]) #stage { background: #050606; }
+html:not([data-splash]) :is(#site, #app, #bar) { opacity: 0; animation: late .8s 8s forwards; }
+html:not([data-splash]) #stage::before { animation-delay: 8s; }
+html:not([data-splash="on"]) :is(#splash, .matte) { display: none; }
+@keyframes late { to { opacity: 1; } }
+[data-splash="on"] body:not(.still) #stage::before { display: none; }
+[data-splash="on"] #stage canvas { transition: none; }
+:is([data-splash="on"], [data-splash="done"]) :is(.letter, .lead) { animation: none; }       /* the opening brings these in itself */
+
+.matte { position: fixed; left: 0; right: 0; height: 9.5vh; background: #000; pointer-events: none; }
+.matte.top { top: 0; transform-origin: 50% 0; }
+.matte.bottom { bottom: 0; transform-origin: 50% 100%; }
+
+#splash { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.lockup { position: relative; display: grid; justify-items: center; will-change: transform; }
+.halo { position: absolute; z-index: -1; inset: -90px -170px; background: radial-gradient(closest-side, rgb(11 12 13 / .82), rgb(11 12 13 / .5) 58%, transparent); }
+.crest { width: clamp(62px, 6vw, 88px); overflow: visible; fill: none; stroke: var(--snow); stroke-linecap: round; stroke-linejoin: round; }
+.crest .ghost { stroke-width: 1.5; stroke-dasharray: .1 3.1; opacity: .42; }
+.crest .route { stroke-width: 2.4; stroke-dasharray: 100 100; }
+.crest .lamp { fill: var(--snow); stroke: none; filter: drop-shadow(0 0 2.2px rgb(243 244 245 / .95)); }
+.title { margin-top: clamp(18px, 1.7vw, 26px); padding: .08em .04em .14em; font-size: clamp(34px, 3.3vw, 50px); font-weight: 600; line-height: 1.05; white-space: nowrap; transform-origin: .04em .08em; }
+.title .wm { letter-spacing: -.032em; }
+.title .wm span { font-variation-settings: "wdth" 118, "wght" 600; }
+.tally { display: inline-flex; overflow: hidden; height: 1em; margin-top: clamp(12px, 1.1vw, 16px); color: var(--soft); font-size: 13.5px; font-weight: 500; line-height: 1; letter-spacing: .14em; font-variant-numeric: tabular-nums; }
+.reel { display: grid; }
+.reel span { display: block; height: 1em; }
+
 @media (max-width: 1000px) {
   #app { grid-template-columns: minmax(0, 1fr); }
   #home, #panel { width: 100%; max-width: 620px; }
@@ -406,6 +442,8 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4p
   .lead { gap: 22px; }
   .cue { display: none; }
   .copy { width: 100%; }
+  .halo { inset: -70px -90px; }
+  .matte { height: 6vh; }
   .copy::before { inset: -70px -60px; background: linear-gradient(transparent, rgb(11 12 13 / .66) 24%, rgb(11 12 13 / .66) 78%, transparent); }
   .gap { height: 92vh; }
   .cell { border-radius: 20px; }
@@ -472,6 +510,10 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4p
   *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; }
   .pin i::after { display: none; }
   #stage::before { opacity: 1; }
+  html:not([data-splash]) :is(#site, #app, #bar) { opacity: 1; }                                  /* no opening: the page is simply there */
+  html:not([data-splash="off"], [data-splash="done"]), html:not([data-splash="off"], [data-splash="done"]) body { background: var(--night); }
+  html:not([data-splash="off"], [data-splash="done"]) #stage { background: #101214; }
+  #splash, .matte { display: none !important; }
   .scene, .scene + .scene, #top, #climb, #doors { height: auto; margin-top: 0; }                    /* nothing is held in place: the page simply scrolls */
   .frame { position: static; height: auto; min-height: 100vh; }
   .chapter .frame { min-height: 132vh; }

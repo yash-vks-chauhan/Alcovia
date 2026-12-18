@@ -6,7 +6,8 @@ Vue Bits, https://vue-bits.dev
 These modules adapt interaction patterns from Vue Bits, rewritten in plain JavaScript as part of this product:
 assets/ui/wheel.js (Option Wheel), segment.js (Rubber Segment), glide.js (Glide Select), toast.js (Swipe Toast),
 button.js (Status Mark), dom.js (Blur Text, Lattice Loader), scroll.js (Scroll Float, Scroll Reveal),
-assets/app/ask.js (Prompt Bar) and assets/site/site.js (Variable Proximity, Scroll Velocity, Counter).
+assets/ui/splash.js (Blur Text, Counter, Variable Proximity), assets/app/ask.js (Prompt Bar) and
+assets/site/site.js (Variable Proximity, Scroll Velocity, Counter).
 The eased scrolling in scroll.js follows the approach of Lenis (MIT), which Vue Bits' Scroll Stack runs on.
 It is written for this page and includes no Lenis code.
 

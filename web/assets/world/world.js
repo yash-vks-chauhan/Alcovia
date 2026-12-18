@@ -3,13 +3,16 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { calm, clamp, mix } from '../ui/dom.js';
 import { GRID, LOWLAND_FULL, SIZE, heightAt, openLand } from './land.js';
-import { grain } from './grain.js';
+import { breath, grain } from './grain.js';
 import * as shaders from './shaders.js';
 
 const damp = (from, to, rate, dt) => mix(from, to, 1 - Math.exp(-rate * dt));
 const ease = t => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
+const pause = () => new Promise(breath);
 
 /** Where the camera looks (x, y, z), from how far (d) and which way (az, el), and how the air is. */
+/** How much film grain the night keeps once the opening is over. */
+const STOCK = 0.026;
 const POSE = { x: 0, y: 3, z: -1, d: 17, az: 0, el: 0.1, sx: 0, sy: 0, fov: 30, cloud: 0.7, thick: 0, haze: 1, day: 0 };
 
 export class World {
@@ -30,22 +33,33 @@ export class World {
     this.trails = new Map();
     this.cut = { value: new THREE.Vector2(-1, 0) };
     this.air = {
-      uTime: { value: 0 }, uDay: { value: 0 },
+      uTime: { value: 0 }, uDay: { value: 0 }, uStock: { value: STOCK },
       uFog: { value: new THREE.Color(0.066, 0.072, 0.077) }, uPaper: { value: new THREE.Color(0.961, 0.965, 0.969) },
     };
     this.view = { value: new THREE.Vector2(1, 1) };
     this.ratio = { value: 1 };
     this.ratioCap = small ? 1.5 : 1.75;
     this.frames = [];
+    this.dolly = 1;                 // the opening's push-in: the camera's distance, as a multiple of where the page puts it
+    this.shy = false;               // true while the cursor should light nothing
+    this.stock = STOCK;
   }
 
+  /** Film grain belongs to the page's night scenes. The app keeps a clean picture. */
+  film(on) { this.air.uStock.value = on ? STOCK : 0; }
+
   async open(name) {
+    // Built a piece at a time, with room between for the page to draw, so that whatever is moving on screen keeps moving.
     this.land = await openLand(name, this.small);
+    await pause();
     this.#ground();
+    await pause();
     this.#sky();
     this.#clouds();
     this.#particles();
     this.#showTrails(this.land);
+    for (const part of this.scene.children) { await pause(); this.renderer.compile(part, this.camera); }       // one shader at a time, not all in the first frame
+    for (const map of [this.land.light, this.land.snow, this.land.low]) { await pause(); this.renderer.initTexture(map); }
     this.resize();
   }
 
@@ -80,7 +94,7 @@ export class World {
     this.surface = this.#material(shaders.ground, {
       uMix: { value: 0 }, uSize: { value: SIZE }, uGrain: { value: grain(this.small ? 256 : 512) }, uClose: { value: 1 },
       uLightA: { value: null }, uLightB: { value: null }, uSnowA: { value: null }, uSnowB: { value: null },
-      uReveal: { value: 1 }, uHaze: { value: 1 }, uCursor: { value: new THREE.Vector3() },
+      uReveal: { value: 1 }, uSurvey: { value: 1 }, uHaze: { value: 1 }, uCursor: { value: new THREE.Vector3() },
     });
     this.#lay(this.land, 'A');
     this.#lay(this.land, 'B');
@@ -235,8 +249,8 @@ export class World {
 
   #place() {
     const { pose, camera, orbit, pointer } = this, { x: width, y: height } = this.view.value;
-    const az = pose.az + orbit.az + pointer.easedX * 0.045, el = clamp(pose.el + orbit.el - pointer.easedY * 0.022, 0.02, 1.3), at = camera.position;
-    at.set(pose.x + Math.sin(az) * Math.cos(el) * pose.d, pose.y + Math.sin(el) * pose.d, pose.z + Math.cos(az) * Math.cos(el) * pose.d);
+    const az = pose.az + orbit.az + pointer.easedX * 0.045, el = clamp(pose.el + orbit.el - pointer.easedY * 0.022, 0.02, 1.3), at = camera.position, d = pose.d * this.dolly;
+    at.set(pose.x + Math.sin(az) * Math.cos(el) * d, pose.y + Math.sin(el) * d, pose.z + Math.cos(az) * Math.cos(el) * d);
     if (Math.abs(at.x) < SIZE / 2 && Math.abs(at.z) < SIZE / 2) at.y = Math.max(at.y, heightAt(this.land, at.x, at.z) + 0.28);
     camera.lookAt(pose.x, pose.y, pose.z);
     camera.fov = pose.fov;
@@ -296,7 +310,7 @@ export class World {
     pointer.easedY = calm ? 0 : damp(pointer.easedY, pointer.y, 3, dt);
     if (!orbit.held) { orbit.az = clamp(orbit.az + orbit.spin * dt, -1.1, 1.1); orbit.spin = damp(orbit.spin, 0, 3.2, dt); }
     cursor.at.lerp(cursor.goal, 1 - Math.exp(-7 * dt));
-    cursor.show = damp(cursor.show, cursor.goalShow, 5, dt);
+    cursor.show = damp(cursor.show, this.shy ? 0 : cursor.goalShow, 5, dt);
     this.surface.uniforms.uCursor.value.set(cursor.at.x, cursor.show, cursor.at.z);
 
     if (this.turning) {

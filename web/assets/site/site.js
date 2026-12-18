@@ -232,6 +232,7 @@ export class Site {
       });
       frame = moving ? requestAnimationFrame(tick) : 0;
     };
+    this.remeasure = measure;                                              // for the opening, which moves the letters into place later than this
     setTimeout(measure, 1500);
     addEventListener('resize', () => setTimeout(measure, 200));
     addEventListener('pointermove', event => {

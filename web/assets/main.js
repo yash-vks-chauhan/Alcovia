@@ -10,8 +10,10 @@ import { Site } from './site/site.js';
 import { Pins } from './world/pins.js';
 import { World } from './world/world.js';
 import { Still } from './world/still.js';
+import { splash } from './ui/splash.js';
 
 const small = Math.min(innerWidth, innerHeight) < 600;
+splash.step();                                                           // the opening has been counting since before this file arrived
 let world, pins, site, app, views, known = [], resting = 0;
 
 /** The mountain needs WebGL 2. Without it everything still works over a photograph of the same place. */
@@ -28,7 +30,7 @@ async function openWorld() {
   }
 }
 
-/** The opening: a contour map that becomes a mountain. */
+/** The opening without its title card, for a visit that skips it: a contour map that becomes a mountain. ui/splash.js plays the full one. */
 function reveal() {
   if (calm || world.still || !document.body.classList.contains('fresh')) return;
   const began = performance.now(), { uReveal } = world.surface.uniforms, lines = [world.line(0), world.line(1)];
@@ -66,6 +68,7 @@ async function route() {
     classList.replace('on-site', 'on-app');
     scrollTo(0, 0);
     world.sleep(false);
+    world.film(false);
     app.pins.shown = true;
     views.set(person);
     document.title = `${tidy(person.name)} · Alcovia`;
@@ -79,6 +82,7 @@ async function route() {
   classList.replace('on-app', 'on-site');
   $('stage').style.removeProperty('--dim');
   document.title = 'Alcovia';
+  world.film(true);
   world.level();
   scrollTo(0, resting);
   $('headline').focus({ preventScroll: true });
@@ -87,8 +91,9 @@ async function route() {
 
 async function start() {
   world = await openWorld();
+  splash.step();
   // Arriving within about a second, the live mountain opens by itself. Later than that, a still has begun to show, and it takes over from that.
-  document.body.classList.toggle('fresh', !world.still && performance.now() < 1200);
+  document.body.classList.toggle('fresh', !splash.on && !world.still && performance.now() < 1200);
   pins = new Pins($('pins'), world);
   site = new Site({ world, pins });
   await meet().catch(() => {});                                          // the product page needs no service
@@ -96,6 +101,7 @@ async function start() {
   else { await site.show(); reveal(); }
   world.jump();
   $('stage').classList.add('ready');
+  splash.begin({ world, site });
 
   addEventListener('hashchange', route);
   $('bar').querySelector('.wordmark').addEventListener('click', event => {
