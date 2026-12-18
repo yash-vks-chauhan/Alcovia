@@ -1,5 +1,3 @@
-from copy import deepcopy
-
 import pytest
 from jsonschema import Draft202012Validator, FormatChecker
 
@@ -8,14 +6,10 @@ from alcovia.store import source
 
 @pytest.mark.parametrize("sample", source("sample_calls"), ids=lambda x: x["tool"])
 def test_published_example(client, sample):
-    actual = client.post("/tools/" + sample["tool"], json=sample["request"]).json()
-    expected = deepcopy(sample["response"])
-    for record, key in [("task", "task_id"), ("feedback", "feedback_id")]:
-        if record in expected["data"]:
-            generated = actual["data"][record][key]
-            assert isinstance(generated, str) and generated
-            expected["data"][record][key] = generated
-    assert actual == expected
+    # Exactly as published, including the first task and feedback IDs after a fresh start.
+    assert (
+        client.post("/tools/" + sample["tool"], json=sample["request"]).json() == sample["response"]
+    )
 
 
 @pytest.mark.parametrize(

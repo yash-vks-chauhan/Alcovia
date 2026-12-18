@@ -2,7 +2,6 @@
 
 from datetime import date
 from inspect import cleandoc
-from uuid import uuid4
 
 from pydantic import MISSING, ValidationError
 
@@ -139,7 +138,7 @@ def escalate_to_coach(db, call, args, scope):
     message. Do not submit twice.
     """
     task = {
-        "task_id": f"T-{uuid4().hex}",
+        "task_id": db.next_id("task", "T"),
         "student_id": args.student_id,
         "coach_id": db.students[args.student_id]["coach_id"],
         "reason": args.reason,
@@ -152,7 +151,7 @@ def log_feedback(db, call, args, scope):
     Record feedback or a complaint once at the caller's request. It returns a receipt without
     creating a coach task or sending messages. For requested follow-up use escalate_to_coach.
     """
-    feedback = {"feedback_id": f"FB-{uuid4().hex}", "student_id": args.student_id}
+    feedback = {"feedback_id": db.next_id("feedback", "FB"), "student_id": args.student_id}
     return {"feedback": feedback}
 
 

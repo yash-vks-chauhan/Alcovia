@@ -146,3 +146,45 @@ def test_task_and_feedback_are_independent_receipts(call, journal):
     assert events[0]["result"]["task"] == task
     assert events[0]["args"]["summary"] == "Need a later start"
     assert [event["result"]["feedback"]["feedback_id"] for event in events[1:]] == ids
+
+
+def test_receipts_are_numbered_like_the_examples_across_restart_retry_and_reset(
+    client, call, journal
+):
+    def task():
+        return call(
+            "escalate_to_coach", "P004", student_id="ST005", reason="timing", summary="Later start"
+        )["data"]["task"]["task_id"]
+
+    def feedback(text="Helpful session"):
+        return call("log_feedback", "P004", student_id="ST005", text=text)["data"]["feedback"][
+            "feedback_id"
+        ]
+
+    assert [task(), task(), feedback()] == ["T-0001", "T-0002", "FB-0001"]
+    retry = {"Idempotency-Key": "same-note"}
+    body = {"caller_id": "P004", "role": "parent", "args": {"student_id": "ST005", "text": "Once"}}
+    first = client.post("/tools/log_feedback", json=body, headers=retry).json()
+    assert first["data"]["feedback"]["feedback_id"] == "FB-0002"
+    assert client.post("/tools/log_feedback", json=body, headers=retry).json() == first
+    with TestClient(create_app(journal)) as reopened:  # numbering resumes from the log
+        again = reopened.post(
+            "/tools/escalate_to_coach",
+            json={
+                "caller_id": "P004",
+                "role": "parent",
+                "args": {"student_id": "ST005", "reason": "timing", "summary": "Later start"},
+            },
+        ).json()
+        assert again["data"]["task"]["task_id"] == "T-0003"
+    journal.unlink()
+    journal.mkdir()  # an unusable log: the write fails and no number is used up
+    failed = client.post(
+        "/tools/log_feedback",
+        json={"caller_id": "P004", "role": "parent", "args": {"student_id": "ST005", "text": "x"}},
+    )
+    assert failed.status_code == 503
+    journal.rmdir()
+    assert feedback() == "FB-0003"
+    client.post("/reset")
+    assert [task(), feedback()] == ["T-0001", "FB-0001"]

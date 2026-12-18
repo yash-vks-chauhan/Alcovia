@@ -75,8 +75,9 @@ def test_key_is_scoped_to_identity_and_cleared_on_reset(client, journal):
     assert other["ok"] and first != other
     assert len(journal.read_text().splitlines()) == 2
     client.post("/reset")
+    # After a reset the key is forgotten: the same request is recorded again, not replayed.
     fresh = feedback("P006", "Go slower")
-    assert fresh["ok"] and first != fresh
+    assert fresh["ok"] and len(journal.read_text().splitlines()) == 1
 
 
 def test_without_a_key_repeated_feedback_can_be_intentional(call, journal):

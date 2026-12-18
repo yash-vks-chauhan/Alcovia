@@ -85,6 +85,7 @@ class Store:
                 raise ValueError("Conflicting session records")
         self.sessions = self.original.copy()
         self.moves = Counter()
+        self.issued = Counter()  # receipts recorded so far, by kind, for numbering the next one
         self.receipts = {}
         self._append_blocked = False
         if log.exists():
@@ -160,7 +161,13 @@ class Store:
             raise ToolError("key_conflict", "Use a fresh Idempotency-Key for a different action.")
         return event["result"]
 
+    def next_id(self, kind: str, prefix: str) -> str:
+        # Numbered as in sample_calls.json: T-0001 is the first task since the last reset.
+        # Counting recorded receipts survives restarts, and a failed append consumes no number.
+        return f"{prefix}-{self.issued[kind] + 1:04}"
+
     def _apply(self, event):
+        self.issued[RECEIPTS[event["tool"]][0]] += 1
         if event["tool"] == "reschedule_session":
             session = event["result"]["session"]
             sid = session["session_id"]
@@ -209,5 +216,6 @@ class Store:
         self.log.write_text("", encoding="utf-8")
         self.sessions = self.original.copy()
         self.moves.clear()
+        self.issued.clear()
         self.receipts.clear()
         self._append_blocked = False

@@ -42,4 +42,4 @@ The optional [HTTP benchmark](../evaluation/benchmark.py) compares one client wi
 one local worker. Each run excludes 40 warmup requests, resets state and measures 1,000 requests.
 It checks responses and logged receipts. Timings depend on the machine and appear only in the local reports.
 
-Dataset clock `2026-12-21T10:00:00+05:30` · Source and data fingerprint `c1bb1eae89d6`
+Dataset clock `2026-12-21T10:00:00+05:30` · Source and data fingerprint `42c54a8f9532`
