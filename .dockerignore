@@ -3,6 +3,9 @@
 !alcovia/*.py
 !data/
 !data/*.json
+!web/
+web/landscapes/
+web/package.json
 !pyproject.toml
 !uv.lock
 **/__pycache__/

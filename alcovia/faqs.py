@@ -61,9 +61,12 @@ TOPICS = (
         r"^what (?:is|s) (?:the )?alcovia(?: program(?:me)?)?$|age (?:limit|range|group|\d+)|"
         r"ages|(?:minimum|maximum|what) age|how old (?:must|do|should|can|to)|"
         r"years? old|turn(?:s|ing)?|"
-        r"who is eligible|who can join|how long|length|duration|last|year long",
+        r"who is eligible|who can join|how long|length|duration|last|year long|"
+        r"^(?:tell me )?about (?:the )?(?:alcovia|program(?:me)?)$|"
+        r"who is (?:the )?(?:alcovia|program(?:me)?)(?: meant| intended)? for|what does alcovia do|"
+        r"for teen(?:agers|s)|how many years",
         "minimum maximum range group limit required eligible eligibility join enrol enroll "
-        "second first start take run lasts long suitable intended accept younger older",
+        "second first start take run lasts long suitable intended accept younger older teenagers years",
     ),
     Topic(
         r"sessions?|check ins?",
@@ -71,14 +74,16 @@ TOPICS = (
         "mentor mentoring coach coaching regular typical take last lasts set aside allow book",
     ),
     Topic(
-        r"sessions?",
-        r"miss(?:ed|ing|es)?|skip(?:ped|ping)?|no show|absent|absence",
-        "mentor scheduled happen happens without notice count lost used attend fail forget forgot lose unable book",
+        r"sessions?|class(?:es)?|no show",
+        r"miss(?:ed|ing|es)?|skip(?:ped|ping)?|no show|absent|absence|"
+        r"(?:doesn t|don t|didn t|can t|not) attend",
+        "mentor scheduled happen happens next now without notice count lost used attend fail forget forgot lose unable book",
     ),
     Topic(
         r"coach(?:es)?",
-        r"contact|reach|message|speak to|talk to|reply|replies|respond\w*|response time",
-        "way touch send take long soon quickly expect app back hear guidance usually working days wait replies get",
+        r"contact|reach|message|speak to|talk to|(?:get )?in touch|reply|replies|respond\w*|"
+        r"response time",
+        "way best touch send take long soon quickly expect app back hear guidance usually working days wait replies get",
     ),
     Topic(
         r"parents?|progress|monthly",
@@ -87,7 +92,8 @@ TOPICS = (
     ),
     Topic(
         r"app",
-        r"download\w*|install\w*|link",
+        r"download\w*|install\w*|link|(?:where|how) (?:do|can) (?:i|we) get|"
+        r"is there (?:an? )?(?:mobile )?app",
         "mobile access application sent send receive new another lost again",
     ),
     Topic(
@@ -108,7 +114,7 @@ TOPICS = (
     ),
     Topic(
         r"road ?maps?",
-        r"^road ?maps?$|what (?:is|s) (?:a|the)|include\w*|contain\w*|mean\w*|"
+        r"^road ?maps?$|what (?:is|s) (?:in )?(?:a|the)|include\w*|contain\w*|mean\w*|"
         r"explain|definition|goes into|consist\w*",
         "personal looks look like usually inside",
     ),
@@ -120,17 +126,17 @@ TOPICS = (
     Topic(
         r"payments?|pay|upi|net ?banking|cards?|instal+ments?",
         r"methods?|options?|modes?|types?|how (?:to|(?:can|do) (?:i|we)) pay|quarterly|in full|"
-        r"accept\w*|using|use|by|with|in instal+ments?|^upi$|^net ?banking$",
+        r"accept\w*|take|using|use|by|with|in instal+ments?|^upi$|^net ?banking$",
         "fees fee credit debit card via supported support ways pay quarterly installments split",
     ),
     Topic(
-        r"siblings?|second child|family|^discounts?$|brother|sister",
+        r"siblings?|second child|family|^discounts?$|brothers?|sisters?",
         r"discounts?|off|concession\w*|reduction\w*",
         "fee families join both rate percentage percent younger older already attend attends "
         "enrol enrols enroll enrolls enrolled too",
     ),
     Topic(
-        r"winter|year end|new year",
+        r"winter|year end|new year|holidays?|vacations?|december",
         r"break|holidays?|new year",
         "dates start end from run held session closed time off over eve day happen",
     ),
@@ -139,18 +145,19 @@ TOPICS = (
         r"reschedul\w*|rebook\w*|mov(?:e|ed|ing)|shift\w*|postpone\w*|change|notice",
         "time times often maximum max limit monthly month long hour hours advance early soon "
         "ahead required rules policy mentor mentoring coach meeting slot date booking twice "
-        "thrice same different new another next enough prior minimum",
+        "thrice same different new another next enough prior minimum period far day days",
     ),
     Topic(
         r"refunds?|refundable|money back",
         r"^refunds?$|refundable|policy|window|period|rules?|deadline|request|eligible|"
-        r"money back|(?:get|offer|there) a refund|when can|how many days|how long do",
+        r"money back|(?:get|offer|there) a refund|when can|how many days|how long do|"
+        r"how do(?:es)? (?:a |the )?refunds? work",
         "fee fees eligibility long limit time receive join joining full ask entitled part "
         "partial starts start",
     ),
     Topic(
         r"data|privacy|records|progress",
-        r"protect\w*|privacy|safe\w*|access|see|visible|view",
+        r"protect\w*|privacy|privat\w*|safe\w*|access|see|visible|view",
         "report reports personal information read parent parents coach coaches mentor mentors else allowed",
     ),
     Topic(
@@ -171,13 +178,14 @@ TOPICS = (
     ),
     Topic(
         r"certificates?|portfolio",
-        r"^certificates?$|get|receive|earn|provid\w*|offered|given|issued|completion",
+        r"^certificates?$|get|receive|earn|give|provid\w*|offered|given|issued|completion|"
+        r"^is there (?:a|any) certificates?$",
         "end finish finishing completion completing complete year completed participation awarded receive",
     ),
     Topic(
         r"universit\w*|college\w*",
         r"help|support|assist\w*|write|submit|^(?:college|university) applications?$",
-        "applying apply coaches coach admissions admission essays application profile building guidance",
+        "applying apply coaches coach admissions admission essay essays application profile building guidance",
     ),
 )
 

@@ -10,6 +10,7 @@ from fastapi import Path as PathParameter
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from . import website
 from .contracts import OUTCOMES, Call, Refusal, Success, ToolError, ToolSpec
 from .store import Store, source
 from .tools import TOOLS, catalogue, invoke
@@ -116,6 +117,8 @@ def create_app(
         with db.lock:
             db.reset()
         return {"ok": True, "data": {}}
+
+    website.install(app, db)
 
     # Install examples after schema generation so FastAPI preserves explicit null summaries.
     operation = app.openapi()["paths"]["/tools/{tool_name}"]["post"]

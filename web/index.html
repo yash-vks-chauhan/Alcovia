@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alcovia</title>
+<meta name="description" content="Alcovia is a year-long programme for teens aged 11 to 18. Their roadmap, mentor sessions and coach, in one place the whole family can follow.">
+<meta name="theme-color" content="#0b0c0d">
+<meta name="color-scheme" content="dark">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Alcovia: ambition has a route">
+<meta property="og:description" content="A year-long programme for teens aged 11 to 18. Roadmap, mentor sessions and coach, in one place the whole family can follow.">
+<link rel="icon" href="assets/stills/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="modulepreload" href="assets/vendor/three.module.min.js">
+<link rel="modulepreload" href="assets/world/world.js">
+<link rel="modulepreload" href="assets/app/app.js">
+<link rel="modulepreload" href="assets/site/site.js">
+<script type="module" src="assets/main.js"></script>
+</head>
+<body class="on-site">
+
+<div id="stage"><canvas id="world" aria-hidden="true"></canvas><div class="shade" aria-hidden="true"></div><div id="pins"></div></div>
+
+<header id="bar">
+  <a class="wordmark" href="#">Alcovia</a>
+  <nav class="site-only" aria-label="Product">
+    <a class="plain" href="#climb" data-to="climb">The climb</a>
+    <a class="plain" href="#try" data-to="try">Try it</a>
+    <a class="button quiet" href="#doors" data-to="doors">Open the app</a>
+  </nav>
+  <div class="app-only viewer">
+    <button type="button" id="who" aria-haspopup="dialog" aria-expanded="false"></button>
+    <div id="menu" role="dialog" aria-label="View as" hidden></div>
+  </div>
+</header>
+
+<nav id="rail" class="site-only" aria-label="Sections">
+  <a href="#top" data-to="top"><span>Base camp</span></a>
+  <a href="#goals" data-to="goals"><span>Goals</span></a>
+  <a href="#mentors" data-to="mentors"><span>Mentors</span></a>
+  <a href="#progress" data-to="progress"><span>Progress</span></a>
+  <a href="#demo-day" data-to="demo-day"><span>Demo Day</span></a>
+  <a href="#try" data-to="try"><span>The app</span></a>
+  <a href="#doors" data-to="doors"><span>Summit</span></a>
+</nav>
+
+<main id="site">
+  <section id="top" class="scene" data-shot="hero">
+    <div class="frame hero">
+    <h1 id="headline" tabindex="-1" aria-label="Ambition has a route."><span data-line>Ambition</span><span data-line>has a route.</span></h1>
+    <div class="lead">
+      <p>Alcovia is a year-long programme for teens aged 11 to 18. Their roadmap, mentor sessions and coach, in one place the whole family can follow.</p>
+      <a class="button big" href="#P004">Open Kabir's climb</a>
+      <a class="plain cue" href="#climb" data-to="climb">Scroll to climb<i></i></a>
+    </div>
+    </div>
+  </section>
+
+  <div id="climb">
+    <section id="goals" class="scene chapter" data-shot="goals">
+      <div class="frame"><div class="copy">
+        <h2>Every goal becomes a path.</h2>
+        <p>The year is split into goals, and each goal into milestones with due dates. Here, every goal is a peak and every milestone is a stop on the way up.</p>
+        <ol id="capstone" class="plainlist"></ol>
+      </div></div>
+    </section>
+    <section id="mentors" class="scene chapter right" data-shot="mentors">
+      <div class="frame"><div class="copy">
+        <h2>Mentors meet you on the way.</h2>
+        <p>Sessions are one to one and 45 minutes long. If life gets in the way, move one with 12 hours' notice, up to three times a month.</p>
+        <ul id="booked" class="plainlist"></ul>
+      </div></div>
+    </section>
+    <section id="progress" class="scene chapter" data-shot="progress">
+      <div class="frame"><div class="copy">
+        <h2>Nobody has to ask how it went.</h2>
+        <p>After a session, the family gets a summary written for them. In between, the coach logs progress.</p>
+        <figure id="notes" class="quote"></figure>
+      </div></div>
+    </section>
+    <section id="demo-day" class="scene chapter right" data-shot="summit">
+      <div class="frame"><div class="copy">
+        <h2>Then, Demo Day.</h2>
+        <p>Kabir presents his capstone on 11 March. Until then, everyone can see what's done and what's left to climb.</p>
+        <p class="count"><b id="days" aria-label="80">80</b><span>days to go</span></p>
+      </div></div>
+    </section>
+  </div>
+  <div class="gap" data-shot="cloud" aria-hidden="true"></div>
+
+  <div id="day" data-shot="day">
+    <section id="try" class="statement">
+      <h2>The whole year, in one sentence.</h2>
+      <p id="line" class="line"></p>
+      <p class="aside">It's the first thing a parent sees. Select any underlined part to open it.</p>
+    </section>
+
+    <section class="grid" aria-label="Try it">
+      <article class="cell dark" id="cell-move">
+        <header><h3>Move a session</h3><p>Turn to a new day and time. Only open ones are on the wheels.</p></header>
+        <div id="demo-move"></div>
+      </article>
+      <article class="cell" id="cell-ask">
+        <header><h3>Ask in your own words</h3><p>You get the current policy and the date it was updated.</p></header>
+        <div id="demo-ask"></div>
+      </article>
+      <article class="cell" id="cell-who">
+        <header><h3>See what you should, nothing more</h3><p>Who's looking?</p></header>
+        <div id="demo-who"></div>
+        <dl id="demo-veil" class="veil"></dl>
+      </article>
+      <article class="cell" id="cell-map">
+        <canvas id="demo-map" aria-hidden="true"></canvas>
+        <header><h3>Two goals, two peaks</h3><p>Every milestone is a stop on the trail.</p></header>
+        <div id="demo-student"></div>
+      </article>
+    </section>
+
+    <section class="drift" aria-label="Milestones">
+      <p class="aside">Some of this year's milestones</p>
+      <div id="ticker" class="ticker" role="img"></div>
+    </section>
+  </div>
+
+  <div class="gap" data-shot="above" aria-hidden="true"></div>
+  <section id="doors" class="scene" data-shot="doors">
+    <div class="frame doors">
+    <h2>Pick a way in.</h2>
+    <div class="ways-in">
+      <a class="door" href="#P004"><b>Parent<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6.5 18.5 12 13 17.5"/></svg></b><span>Manish, with Kabir and Anaya</span></a>
+      <a class="door" href="#ST006"><b>Teen<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6.5 18.5 12 13 17.5"/></svg></b><span>Anaya, seeing only herself</span></a>
+      <a class="door" href="#C01"><b>Coach<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6.5 18.5 12 13 17.5"/></svg></b><span>Ritu, with five students</span></a>
+    </div>
+    <footer><span>Alcovia</span><span>Sample families with synthetic data. The clock is set to Monday 21 December 2026.</span></footer>
+    </div>
+  </section>
+</main>
+
+<main id="app" hidden>
+  <section id="home" class="waiting" aria-label="Today">
+    <div id="context" class="context"></div>
+    <h1 id="sentence" class="sentence" tabindex="-1"></h1>
+    <div id="ask"></div>
+    <nav id="ways" class="ways" aria-label="More"></nav>
+  </section>
+  <section id="panel" aria-labelledby="panel-title" hidden></section>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript><p class="noscript">Alcovia needs JavaScript to show the mountain and the app.</p></noscript>
+</body>
+</html>

@@ -7,6 +7,7 @@ RUN UV_HTTP_TIMEOUT=120 uv sync --locked --no-dev --no-cache \
     && mkdir /app/state && chown 10001:10001 /app/state
 COPY alcovia/ ./alcovia/
 COPY data/ ./data/
+COPY web/ ./web/
 WORKDIR /app/state
 USER 10001:10001
 EXPOSE 8000
